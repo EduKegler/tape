@@ -1088,7 +1088,7 @@ describe('order lookup after an unknown outcome', () => {
       ['lookupResting', { kind: 'found', detail: 'Order open' }],
       ['lookupFilled', { kind: 'found', detail: 'Order filled' }],
       ['lookupCanceled', { kind: 'found', detail: 'Order canceled' }],
-      ['lookupUnknown', { kind: 'absent', detail: 'Hyperliquid answered unknownOid' }],
+      ['lookupUnknown', { kind: 'absent', detail: 'Hyperliquid answered unknownOid', mayLag: false }],
     ] as const) {
       const { fetch, sent } = venue(() => hlRecorded(name))
       const result = await TRADING.hyperliquid.lookup(
@@ -1131,7 +1131,11 @@ describe('order lookup after an unknown outcome', () => {
     })
     // A device clock up to 5 s ahead of Hyperliquid's still finds it.
     expect((await lookupAt(stop.intent, 1793660715264 + 5000)).kind).toBe('found')
-    const absent = { kind: 'absent', detail: 'Hyperliquid lists no trailing stop like it since it was sent' }
+    const absent = {
+      kind: 'absent',
+      detail: 'Hyperliquid lists no trailing stop like it since it was sent',
+      mayLag: false,
+    }
     expect(await lookupAt(stop.intent, 1793660715264 + 5001)).toEqual(absent)
     const buy = buildIntent(btc, { ...trailing, side: 'buy', size: '0.0002' }, caps)
     const bigger = buildIntent(btc, { ...trailing, size: '0.0003' }, caps)
@@ -1174,6 +1178,20 @@ describe('order lookup after an unknown outcome', () => {
     )
   })
 
+  it('calls a dYdX order the indexer does not list yet absent for now, since the indexer trails the chain', async () => {
+    const keys = memorySlot({ status: 'linked', public: { address: 'dydx1test' }, secret: 'mnemonic' })
+    const { fetch } = venue(() => [{ clientId: '1', status: 'OPEN' }])
+    const result = await TRADING.dydx.lookup(
+      { ref: { venue: 'dydx', network: 'testnet', owner }, config, keys, fetch },
+      sentOf(intent),
+    )
+    expect(result).toEqual({
+      kind: 'absent',
+      detail: 'Not in the dYdX indexer yet. It can lag the chain by a few blocks.',
+      mayLag: true,
+    })
+  })
+
   it('treats only a missing Orderly order as absent, not a missing key', async () => {
     const keys = memorySlot({ status: 'linked', public: {}, secret: `0x${'11'.repeat(32)}` })
     const ctx = (answer: unknown, status = 200): VenueContext => ({
@@ -1190,6 +1208,7 @@ describe('order lookup after an unknown outcome', () => {
     expect(await TRADING.orderly.lookup(ctx(missing.body, missing.status), sentOf(intent))).toEqual({
       kind: 'absent',
       detail: 'Orderly has no order with this client id',
+      mayLag: false,
     })
     const error = await TRADING.orderly
       .lookup(ctx({ success: false, message: 'Orderly key not registered' }), sentOf(intent))

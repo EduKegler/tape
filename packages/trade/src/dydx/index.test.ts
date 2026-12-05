@@ -275,6 +275,7 @@ describe('dydx key and lookup', () => {
     expect(await dydx.lookup(at(404, {}), sentOf(place.intent))).toEqual({
       kind: 'absent',
       detail: 'The dYdX indexer has no account for this address',
+      mayLag: true,
     })
     expect(await dydx.lookup(at(200, [{ clientId: '1', status: 'OPEN' }]), sentOf(place.intent))).toMatchObject({
       kind: 'absent',

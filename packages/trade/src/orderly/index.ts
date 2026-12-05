@@ -258,7 +258,7 @@ async function lookupOne(ctx: VenueContext, clientId: string): Promise<OrderLook
     (await statusOf(ctx, `/v1/client/order/${clientId}`, 'status'))
     ?? (await statusOf(ctx, `/v1/algo/client/order/${clientId}`, 'algo_status'))
   return status === null
-    ? { kind: 'absent', detail: 'Orderly has no order with this client id' }
+    ? { kind: 'absent', detail: 'Orderly has no order with this client id', mayLag: false }
     : { kind: 'found', detail: `Order ${status.toLowerCase()}` }
 }
 
