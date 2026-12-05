@@ -28,9 +28,7 @@ The proof depends on the bug.
 | Each venue still serves the book the testnet build reads | Playwright in `e2e/live.smoke.ts`, run only by the nightly, against the live venues | A live book on screen |
 | Components, visual regression, Storybook | None | Rules live in packages and get Node tests |
 
-A `*.testnet.spec.ts` or `*.mainnet.spec.ts` runs on that network's build, any other spec runs on mainnet, and a test whose result depends on the network takes the `@each-network` tag to run on both.
-
-The `verify-tape` skill explores and reproduces bugs against live data. Regressions belong to `pnpm e2e`. A spec finds elements by role and accessible name, and a `data-testid` goes in only where neither is reliable. An e2e spec never raises a timeout: a test that needs a longer timeout to pass is wrong, so make the time controllable instead, as the replay build does for query retry delay.
+The `verify-tape` skill explores and reproduces bugs against live data. Regressions belong to `pnpm e2e`. A spec finds elements by role and accessible name, and a `data-testid` goes in only where neither is reliable. When a spec waits on time, make the time controllable, as the replay build does for query retry delay.
 
 ## Expected values
 

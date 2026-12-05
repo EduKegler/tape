@@ -93,7 +93,7 @@ Most changes need no doc change. The code, its types and its tests already say w
 - `docs/deploy.md` and `docs/history-csv.md` serve whoever runs a build or reads an export.
 - Do not list files, fields, variables or steps that the code lists already, narrate control flow, or append a PR summary. Link to the source instead of copying it. [The glossary](docs/internals/glossary.md) defines shared words, and is not a feature index.
 - When a decision changes, rewrite or delete the text that described it. Do not add a second account next to the old one.
-- A new page in `docs/internals/` needs a distinct, lasting reason to exist, its name in `scripts/check-public.mjs`, and a line in the list in `AGENTS.md` that says when to read it.
+- A new page in `docs/internals/` needs a distinct, lasting reason to exist. `scripts/check-public.mjs` asks for the rest.
 - A reason only one spot needs goes in a comment there, under the rules in Comments.
 
 ## Design
@@ -106,4 +106,4 @@ A test goes in the one layer that can catch its kind of mistake, the lowest one 
 
 ## Rules
 
-[docs/internals/rules.md](docs/internals/rules.md) lists each rule and the check or review that enforces it.
+A rule is a check wherever a check can tell the mistake apart, and its failure message states it. [docs/internals/rules.md](docs/internals/rules.md) lists the few that only review catches.

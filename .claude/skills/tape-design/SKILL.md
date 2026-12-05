@@ -106,16 +106,7 @@ A deposit moves in the Deposit dialog and the chip beside Deposit only. `src/ui/
 
 ## Guardrails
 
-The lint in `eslint.config.js` refuses these, and the fix is always the token or primitive, never a change to the rule:
-
-- arbitrary values and properties, such as `text-[13px]`, `z-[60]` or `[transition:…]`;
-- `rounded-full`, shadows, and any class outside the closed scales;
-- a padding, margin or gap off the steps in `SPACING_STEPS` of `eslint.config.js`. Sizes such as `w-` and `h-` stay free;
-- a raw `<button>`, `<input>`, `<select>`, `<textarea>` or `<table>`, or a Base UI import, outside `src/ui/primitives`;
-- an `underline` outside `src/ui/primitives`. A link is `TextLink`, or `Button` with look `link`;
-- a dialog overlay, such as `<dialog>`, `role="dialog"`, `aria-modal` or `z-dialog`, outside `src/ui/primitives`;
-- a `bid` or `ask` color outside `SIDE_FILES`, the files that show a side. A new file that shows a side joins the list, and anything else takes `warn`, `err` or `accent`;
-- an animation without `motion-safe:`. The `wash` utility is the exception and carries its own reduced-motion still.
+`eslint.config.js` refuses arbitrary values, classes outside the closed scales, raw controls and dialogs outside `src/ui/primitives`, `bid` and `ask` outside `SIDE_FILES`, and motion outside `motion-safe:`, and its message names the fix. The fix is always the token or primitive, never a change to the rule.
 
 Review catches the rest. A screen that shows one of these goes back:
 
@@ -129,7 +120,7 @@ Review catches the rest. A screen that shows one of these goes back:
 
 ## Evidence
 
-1. Run `pnpm verify`. It runs the lint and `scripts/check-contrast.mjs`. Add any new color pair to that script's `PAIRS` first.
+1. Run `pnpm verify`. Add any new color pair to `PAIRS` in `scripts/check-contrast.mjs` first.
 2. Capture with the `verify-tape` skill on the replay build: `parity.mjs capture` on `main` and on the change, then `parity.mjs diff`, summarized by property. Take screenshots at 1440×900 and 1280×800 with live, old and error data, plus `/history` and the Deposit dialog.
 3. Compare each screenshot with the matching one in `reference/`. A difference the change did not intend goes back.
 4. Run `pnpm e2e`. An assertion changed on purpose goes in the review with its diff.

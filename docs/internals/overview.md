@@ -1,6 +1,6 @@
 # How Tape works
 
-Six design decisions behind Tape, the replay its journeys run on, and the stack.
+Six design decisions behind Tape, and the replay its journeys run on.
 
 ## 1. One WebSocket per venue, shared across tabs
 
@@ -57,7 +57,7 @@ Deposits leave from the wallet itself, through the routes behind `DepositVenue` 
 
 Each build is one network, set by `VITE_NETWORK`. A testnet build reads and trades on the testnets, so the price on screen is the price the order meets. A mainnet build trades only on the venues that `VITE_TRADE_MAINNET` names and only reads the others, whose ticket links to a venue that trades. [Deploy](../deploy.md) lists every build variable.
 
-The production server sends a Content Security Policy with a nonce per request. Only scripts the server rendered run, and the page connects only to its own network's hosts, listed in `src/csp.ts`, plus Circle's API for CCTP fees and status on mainnet. A new venue host goes there, and `src/csp.test.ts` fails until it does. `pnpm dev` sends no policy, because Vite's dev client injects inline scripts.
+The production server sends a Content Security Policy with a nonce per request. Only scripts the server rendered run, and the page connects only to its own network's hosts, listed in `src/csp.ts`, plus Circle's API for CCTP fees and status on mainnet. `pnpm dev` sends no policy, because Vite's dev client injects inline scripts.
 
 Analytics run no third-party script. The page sends events from the fixed list in `src/analytics/events.ts` with `sendBeacon` to `/r1` on its own origin, and the Worker forwards them to PostHog. Events make no person profile and carry no wallet address, and [Deploy](../deploy.md) says how the Worker keys them.
 
@@ -74,13 +74,3 @@ The tests replay recorded history of public mainnet accounts in `packages/trade/
 ## The recorded replay
 
 `pnpm e2e` and `pnpm dev:replay` run the real hub over frames recorded from each venue, with no venue traffic. Playwright's `routeWebSocket` and `page.clock` do not reach a SharedWorker, so the build swaps the hub's entry for `e2e/replay/worker.ts`. It wraps the real hub worker, gives it a `WebSocket` and a `fetch` that serve the recordings, and starts its `Date.now` at the time the recording was made, so ages and candle times read as they did live. The page's clock starts at the same time.
-
-## Stack
-
-- TanStack Start on React 19
-- Nitro's `cloudflare-module` preset, one Cloudflare Worker per network
-- TanStack Router with typed params and validated search, Query for market rules, stats and candle history, Store, Pacer, Virtual for the trade feed, Form for the ticket, Table v9 for the venues table
-- wagmi and viem for the wallet, the dYdX client for its chain, msgpack and noble curves for Hyperliquid and Orderly signing
-- lightweight-charts for candles
-- Tailwind 4, TypeScript strict with `noUncheckedIndexedAccess`, Vitest
-

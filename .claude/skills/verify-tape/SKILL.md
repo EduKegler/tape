@@ -59,27 +59,11 @@ Why not `pnpm dev`: the user runs it on port 3000, and this harness never drives
 node .claude/skills/verify-tape/scripts/verify-tape.mjs doctor
 ```
 
-Read-only. Run it first, and again whenever something looks off. It checks:
-
-- the run state file exists and both pids are alive
-- the only listener on port 4391 is this run's server pid
-- `/` redirects to `/hyperliquid/BTC` with a `Tape` title
-- Chrome CDP answers, with its version and page count
-- the commit the build came from against `HEAD`, and uncommitted files under `src/` then and now
-- each venue's public REST endpoint answers from this machine
-
-Exit 0 means drive it. Exit 1 means the instance is broken: run `down`, then `up`. Exit 2 means the instance is fine but a venue is unreachable, so journeys that need that venue will stall. Say which venue in the report and do not count it as a product failure.
+Read-only. Run it first, and again whenever something looks off. Exit 0 means drive it. Exit 1 means the instance is broken: run `down`, then `up`. Exit 2 means the instance is fine but a venue is unreachable, so journeys that need that venue will stall. Say which venue in the report and do not count it as a product failure.
 
 ## Network and fixtures
 
-Verification needs the network, except on a replay run. `packages/venues/src/fixtures.ts` reads recorded frames with `node:fs` and only feeds the Vitest suites. Outside a replay run, the hub in the browser opens the real sockets:
-
-- `wss://data-stream.binance.vision/ws` and `https://data-api.binance.vision/api/v3`
-- `wss://api.hyperliquid.xyz/ws` and `https://api.hyperliquid.xyz/info`
-- `wss://indexer.dydx.trade/v4/ws` and `https://indexer.dydx.trade/v4`
-- `wss://ws-evm.orderly.org/ws/stream/…` and `https://api.orderly.org/v1`
-
-A testnet build opens the testnets instead: `stream.testnet.binance.vision` and `testnet.binance.vision`, `api.hyperliquid-testnet.xyz`, `indexer.v4testnet.dydx.exchange` with `test-dydx-rpc.kingnodes.com` for orders, and `testnet-ws-evm.orderly.org` with `testnet-api.orderly.org`. `doctor` probes the hosts of the network the run was built for.
+Verification needs the network, except on a replay run. Outside a replay run, the hub in the browser opens the real sockets of the build's network, the hosts `src/csp.ts` lists, and `doctor` probes them.
 
 Testnet books are thin. The Orderly testnet sometimes sends a book with no asks for a few seconds, so wait for the state you need rather than reading the first frame.
 
@@ -185,12 +169,7 @@ To drop the build cache too: `rm -rf .claude/skills/verify-tape/.cache`. To drop
 
 ## Helpers
 
-- `scripts/verify-tape.mjs` is the harness. Commands: `up`, `doctor`, `down`, `open`, `click`, `fill`, `select`, `press`, `wait`, `text`, `attr`, `eval`, `aria`, `shot`, `pages`, `close`.
-- `scripts/parity.mjs` captures and diffs computed styles on a replay run. Commands: `capture`, `diff`.
-- `scripts/perf-probe.mjs` is the perf probe. Run it with `--help` for its flags.
-- `scripts/funded-key.mjs` reads and checks `VERIFY_TAPE_KEY`, from the environment or the `.env`, for `up` and the test wallet. `node --test '.claude/skills/verify-tape/scripts/*.test.mjs'` runs its `.env` parsing, its refusals and a funded wallet against headless Chrome.
-- `scripts/replay-routes.mjs` serves a replay page's REST calls from the recordings, for `parity.mjs` and `perf-probe.mjs`.
-- `scripts/vite.verify.config.ts` is verification scaffolding. It only moves build output, and with `--replay` swaps in the E2E hub worker. It is never used by the product.
+Each script in `scripts/` prints its commands and flags when run with no command or `--help`. `node --test '.claude/skills/verify-tape/scripts/*.test.mjs'` tests the funded key and the test wallet.
 
 ## Gotchas
 
