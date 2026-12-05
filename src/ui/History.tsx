@@ -30,6 +30,7 @@ const ROW = 27.625
 
 const utcTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 const money = (value: string) => format(amount(value), 2)
+const unreadEmpty = (reading: boolean) => (reading ? 'Reading history…' : 'Connect a wallet or paste an address.')
 const readStamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replaceAll(/[-:]/g, '') + 'Z'
 
 export function History({ search, onSearch }: { search: HistorySearch; onSearch: (next: HistorySearch) => void }) {
@@ -57,6 +58,8 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
   )
   const failed = HISTORY_VENUES.filter((_, index) => results[index]!.error).map((venue) => VENUES[venue].label)
   const unread = failed.length > 0 ? new Intl.ListFormat('en').format(failed) : null
+  const emptyBecause = (failedLead: string, emptyPeriod: string) =>
+    unread ? `${failedLead} ${unread} could not be read.` : readAt === null ? unreadEmpty(reading) : emptyPeriod
   const totals = summarize(selected.fills, selected.funding, (entry) =>
     search.totals === 'venue' ? VENUES[entry.venue].label : new Date(entry.time).toISOString().slice(0, 7),
   )
@@ -138,7 +141,7 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
           <TotalsTable
             rows={[...totals, ...all]}
             first={search.totals === 'venue' ? 'Venue' : 'Month'}
-            empty={unread ? `No totals to show. ${unread} could not be read.` : 'Nothing in this period.'}
+            empty={emptyBecause('No totals to show.', 'Nothing in this period.')}
           />
         </Panel>
         <Panel
@@ -159,7 +162,7 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
             <Rows
               fills={fills}
               payments={payments}
-              empty={unread ? `Nothing to show. ${unread} could not be read.` : 'No fills or funding in this period.'}
+              empty={emptyBecause('Nothing to show.', 'No fills or funding in this period.')}
             />
           </div>
         </Panel>

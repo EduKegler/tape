@@ -176,3 +176,10 @@ test('a day that does not exist in the link is dropped, and the rows show every 
   await expect(rowCount(page)).toHaveAttribute('aria-rowcount', '137')
   await expect(rows(page).getByRole('textbox', { name: 'From' })).toHaveValue('')
 })
+
+test('with no address to read, the page asks for one instead of calling the period empty', async ({ page }) => {
+  await page.goto('/history')
+  await expect(totals(page).getByText('Connect a wallet or paste an address.')).toBeVisible()
+  await expect(rows(page).getByText('Connect a wallet or paste an address.')).toBeVisible()
+  await expect(page.getByText(/in this period/)).toHaveCount(0)
+})
