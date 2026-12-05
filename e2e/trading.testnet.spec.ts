@@ -173,6 +173,72 @@ for (const [side, toggle] of [
     expect(wallet.askedFor('sign')).toHaveLength(1)
   })
 
+test('reduce only set on a limit order survives a trip through trailing stop and goes out as r', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  hyperliquid.exchange = () => resting(7)
+  const reduceOnly = ticket.getByRole('checkbox', { name: 'Reduce only' })
+  const limit = page.getByRole('radio', { name: 'Limit', exact: true })
+  const trailing = page.getByRole('radio', { name: 'Trailing stop', exact: true })
+  await trailing.click()
+  await expect(reduceOnly).toBeChecked()
+  await limit.click()
+  await expect(reduceOnly).not.toBeChecked()
+
+  await reduceOnly.check()
+  await trailing.click()
+  await expect(reduceOnly).toBeChecked()
+  await limit.click()
+  await expect(reduceOnly).toBeChecked()
+
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+  await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 7')
+  expect(orders(hyperliquid.sent).map((body) => body.action.orders?.[0])).toEqual([
+    {
+      a: BTC,
+      b: true,
+      p: '70000',
+      s: '0.002',
+      r: true,
+      t: { limit: { tif: 'Gtc' } },
+      c: expect.stringMatching(/^0x[0-9a-f]{32}$/),
+    },
+  ])
+})
+
+for (const [label, wire] of [
+  ['Immediate or cancel', 'Ioc'],
+  ['Post only', 'Alo'],
+] as const)
+  test(`a limit order with ${label.toLowerCase()} goes out as ${wire}`, async ({ page, wallet: _wallet }) => {
+    const { hyperliquid, ticket } = await enable(page)
+    hyperliquid.exchange = () => resting(7)
+    await ticket.getByRole('combobox', { name: 'Time in force' }).selectOption({ label })
+    await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+    await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+    await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+    await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 7')
+    const [order] = orders(hyperliquid.sent).map((body) => body.action.orders?.[0])
+    expect(order?.t).toEqual({ limit: { tif: wire } })
+    expect(order?.r).toBe(false)
+  })
+
+test('Enter in the size field sends one order', async ({ page, wallet }) => {
+  const { hyperliquid, ticket } = await enable(page)
+  hyperliquid.exchange = () => resting(7)
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  const size = ticket.getByRole('textbox', { name: 'Size (BTC)' })
+  await size.fill('0.002')
+  await size.press('Enter')
+  await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 7')
+  expect(orders(hyperliquid.sent)).toHaveLength(1)
+  expect(wallet.askedFor('sign')).toHaveLength(1)
+})
+
 test('a scale order sends one leg per row of the list the ticket shows', async ({ page, wallet: _wallet }) => {
   const { hyperliquid, ticket } = await enable(page)
   hyperliquid.exchange = () => ({
@@ -360,6 +426,30 @@ test('a stop loss takes one of the two trigger slots, and two take profits with 
 
   await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
   await expect(ticket.getByRole('alert')).toContainText('Take profits: At most 1 with a stop loss on this venue')
+  expect(orders(hyperliquid.sent)).toEqual([])
+})
+
+test('an order Tape refuses says it was not sent, and the note goes once the order changes', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await ticket.getByRole('checkbox', { name: 'Take profit and stop loss' }).check()
+  await ticket.getByRole('button', { name: 'Add take profit' }).click()
+  await ticket.getByRole('textbox', { name: 'Take profit 1', exact: true }).fill('75000')
+  await ticket.getByRole('textbox', { name: 'Take profit 2', exact: true }).fill('76000')
+  const stopLoss = ticket.getByRole('textbox', { name: 'Stop loss' })
+  await stopLoss.fill('65000')
+
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+  const alert = ticket.getByRole('alert')
+  await expect(alert).toContainText('Not sent. Fix this first.')
+  await expect(alert).toContainText('Take profits: At most 1 with a stop loss on this venue')
+  await expect(alert).not.toContainText('The venue rules reject')
+  await stopLoss.fill('')
+  await expect(alert).toHaveCount(0)
   expect(orders(hyperliquid.sent)).toEqual([])
 })
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ErrorMark } from '../ErrorMark'
 
 const looks = {
   sm: 'h-6 rounded-md bg-raised pr-6 pl-2 text-sm font-medium',
@@ -10,30 +11,43 @@ const looks = {
 export function Select({
   size,
   onChange,
+  error,
   ...props
 }: {
   size: keyof typeof looks
   value: string | number | undefined
   onChange: (value: string) => void
   children: ReactNode
-  id?: string
   name?: string
   disabled?: boolean
-}) {
+} & ({ id?: string; error?: undefined } | { id: string; error: string | undefined })) {
+  const message = error && props.id ? `${props.id}-error` : undefined
   return (
-    <span className={`relative inline-flex ${size === 'field' ? 'w-full' : ''}`}>
-      <select
-        {...props}
-        onChange={(event) => onChange(event.target.value)}
-        className={`appearance-none text-level1 disabled:opacity-40 ${looks[size]}`}
-      />
-      <svg
-        aria-hidden
-        viewBox="0 0 8 5"
-        className={`pointer-events-none absolute top-1/2 size-2 -translate-y-1/2 fill-current text-level3 ${size === 'sm' ? 'right-2' : 'right-3'}`}
-      >
-        <path d="M0 0h8L4 5Z" />
-      </svg>
-    </span>
+    <>
+      <span className={`relative inline-flex ${size === 'field' ? 'w-full' : ''}`}>
+        <select
+          {...props}
+          onChange={(event) => onChange(event.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={message}
+          className={`appearance-none text-level1 disabled:opacity-40 aria-invalid:border-err ${looks[size]}`}
+        />
+        <svg
+          aria-hidden
+          viewBox="0 0 8 5"
+          className={`pointer-events-none absolute top-1/2 size-2 -translate-y-1/2 fill-current text-level3 ${size === 'sm' ? 'right-2' : 'right-3'}`}
+        >
+          <path d="M0 0h8L4 5Z" />
+        </svg>
+      </span>
+      {error && (
+        <span className="flex gap-1.5">
+          <ErrorMark />
+          <span id={message} title={error} className="min-w-0 text-level1">
+            {error}
+          </span>
+        </span>
+      )}
+    </>
   )
 }
