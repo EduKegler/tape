@@ -692,6 +692,27 @@ describe('dydx position take profit and stop loss', () => {
     ])
   })
 
+  // A leg of 0.0010 BTC is 10000000 quantums at 1e10 quantums per BTC, half the 0.0020 BTC position.
+  it('moves one leg at its own size and cancels only that leg', async () => {
+    chain.reply = { height: 1, hash: 'P4', code: 0, rawLog: '' }
+    const moved: ExitEdit = {
+      kind: 'set',
+      px: parsePx('96000', btc.scale),
+      clientId: newClientId(),
+      legs: ['BTC-USD:21:32:0' as OrderRef],
+      size: 10 as Qty,
+    }
+    expect(await dydx.execute(ctx, protect(moved, { kind: 'keep' }))).toMatchObject({
+      kind: 'done',
+      detail: 'Take profit at 96,000. Broadcast P4',
+    })
+    expect(typesSent()).toEqual(['cancel', 'place'])
+    expect(chain.cancelOrderMsg.mock.calls.map((call) => call.slice(2, 6))).toEqual([[21, 32, 0, 0]])
+    expect(chain.placeOrderMsg.mock.calls.map(placed)).toEqual([
+      expect.objectContaining({ quantums: '10000000', conditionType: 2, triggerSubticks: '9600000000' }),
+    ])
+  })
+
   it('reports a refused transaction as refused, so the legs there still stand', async () => {
     // ErrStatefulOrderDoesNotExist, code 3006 in x/clob/types/errors.go of dydxprotocol/v4-chain.
     chain.reply = { height: 1, hash: 'P3', code: 3006, log: 'Stateful order does not exist' }

@@ -35,6 +35,12 @@ export function positionLegs(
     .map((order) => order.ref)
 }
 
+/** How many resting legs of one kind carry a size of their own, rather than closing the whole position. */
+export const sizedLegs = (orders: readonly OpenOrder[], symbol: string, kind: OrderExit['kind']) =>
+  orders.filter(
+    (order) => order.symbol === symbol && order.exit?.kind === kind && !order.exit.whole && order.px !== null,
+  ).length
+
 function editOf(wish: ExitWish, legs: readonly OrderRef[]): ExitEdit {
   if (wish.kind === 'set') return { kind: 'set', px: wish.px, clientId: newClientId(), legs }
   return wish.kind === 'remove' && legs.length > 0 ? { kind: 'remove', legs } : { kind: 'keep' }
@@ -54,6 +60,29 @@ export function protectIntent(
     size: parseQty(position.size, spec.scale),
     takeProfit: editOf(wishes.takeProfit, legs('tp')),
     stopLoss: editOf(wishes.stopLoss, legs('sl')),
+  }
+}
+
+/** Moves one resting take profit or stop loss to `px` at its own size, and leaves every other leg as it is. */
+export function moveLegIntent(
+  spec: MarketSpec,
+  position: Position,
+  leg: Pick<OpenOrder, 'ref' | 'size'> & { readonly exit: OrderExit },
+  px: Px,
+): ProtectIntent {
+  const edit: ExitEdit = {
+    kind: 'set',
+    px,
+    clientId: newClientId(),
+    legs: [leg.ref],
+    ...(leg.exit.whole ? {} : { size: parseQty(leg.size, spec.scale) }),
+  }
+  return {
+    spec,
+    position: position.side,
+    size: parseQty(position.size, spec.scale),
+    takeProfit: leg.exit.kind === 'tp' ? edit : { kind: 'keep' },
+    stopLoss: leg.exit.kind === 'sl' ? edit : { kind: 'keep' },
   }
 }
 

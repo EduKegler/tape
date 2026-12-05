@@ -4,7 +4,7 @@ import { priceTick } from '@tape/core/market'
 import type { MarketSpec } from '@tape/core/market'
 import { checkPrice } from '@tape/trade/intent'
 import { moveIntent, nearestTick } from '@tape/trade/position'
-import { checkProtect, protectIntent } from '@tape/trade/protect'
+import { checkProtect, moveLegIntent } from '@tape/trade/protect'
 import type { ExitWish } from '@tape/trade/protect'
 import type { AccountRef, Capabilities, OpenOrder, Position } from '@tape/trade/types'
 import { useTradeCommands } from '#/trade/hooks'
@@ -46,7 +46,8 @@ export function MovePanel({
   const was = Number(order.px)
   const now = touch?.mid ?? was
   const [price, setPrice] = useState(() => plainPrice(spec, was))
-  const [size, setSize] = useState<string>(order.size)
+  const [typedSize, setTypedSize] = useState<string | null>(null)
+  const size = typedSize ?? order.size
   const fit = (extra: readonly number[]) =>
     domainOf(
       now,
@@ -76,20 +77,16 @@ export function MovePanel({
   const built = exit ? null : moveIntent(spec, order, caps, price, size)
   const sizeError = built && !built.ok ? built.errors.size : undefined
   const error = priceError ?? legError ?? sizeError ?? (built && !built.ok ? built.errors.tif : undefined)
-  const changed = picked !== was || (!exit && size !== order.size)
+  const changed = picked !== was || (!exit && typedSize !== null && typedSize !== order.size)
   const widen = (value: number) => {
     if (Number.isFinite(value) && (value < domain[0] || value > domain[1])) setDomain(fit([value]))
   }
   const short = exit ? exit.kind.toUpperCase() : order.side === 'buy' ? 'Buy' : 'Sell'
   const send = () => {
     if (exit && position) {
-      const wish: ExitWish = { kind: 'set', px: parsePx(price, spec.scale) }
       run({
         kind: 'protect',
-        intent: protectIntent(spec, position, orders, caps, {
-          takeProfit: exit.kind === 'tp' ? wish : { kind: 'keep' },
-          stopLoss: exit.kind === 'sl' ? wish : { kind: 'keep' },
-        }),
+        intent: moveLegIntent(spec, position, { ref: order.ref, size: order.size, exit }, parsePx(price, spec.scale)),
       })
     } else if (built?.ok) run({ kind: 'modify', order: order.ref, intent: built.intent })
   }
@@ -146,7 +143,7 @@ export function MovePanel({
               unit={spec.base}
               value={size}
               aria-invalid={Boolean(sizeError)}
-              onChange={(event) => setSize(event.target.value.trim())}
+              onChange={(event) => setTypedSize(event.target.value.trim())}
               className="flex-1"
             />
           )}

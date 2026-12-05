@@ -61,6 +61,16 @@ const TAKE_PROFIT = order('BTC', 42, {
   triggerPx: '84000.0',
   isPositionTpsl: true,
 })
+const SIZED_TAKE_PROFIT = order('BTC', 43, {
+  side: 'A',
+  limitPx: '76500.0',
+  sz: '0.004',
+  orderType: 'Take Profit Market',
+  reduceOnly: true,
+  isTrigger: true,
+  triggerPx: '85000.0',
+  isPositionTpsl: false,
+})
 
 async function holding(page: Page, positions: readonly unknown[], orders: readonly unknown[]) {
   const hyperliquid = await fakeHyperliquid(page, 'testnet')
@@ -218,6 +228,51 @@ test('a resting order moves to a typed price in place', async ({ page, wallet: _
   })
 })
 
+test('moving a take profit placed with the order moves that leg at its size', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [SIZED_TAKE_PROFIT])
+  await account.getByRole('radio', { name: 'Orders 1' }).click()
+  await account.getByRole('button', { name: 'Move', exact: true }).click()
+  const move = page.getByRole('dialog', { name: /^Move BTC Sell/ })
+  await move.getByRole('textbox', { name: 'Price', exact: true }).fill('86000')
+  await move.getByRole('button', { name: 'Move to 86,000' }).click()
+  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+  expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+    type: 'batchModify',
+    modifies: [
+      {
+        oid: 43,
+        order: {
+          a: BTC,
+          b: false,
+          s: '0.004',
+          r: true,
+          t: { trigger: expect.objectContaining({ triggerPx: '86000', tpsl: 'tp' }) },
+        },
+      },
+    ],
+  })
+  expect(writes(hyperliquid.sent).some((body) => body.action.grouping === 'positionTpsl')).toBe(false)
+})
+
+test('a resting order that filled in part moves at the size still open', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING])
+  await account.getByRole('radio', { name: 'Orders 1' }).click()
+  await account.getByRole('button', { name: 'Move', exact: true }).click()
+  const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+  await expect(move.getByRole('textbox', { name: 'Size' })).toHaveValue('0.002')
+  hyperliquid.account = { ...hyperliquid.account, frontendOpenOrders: [order('BTC', 41, { sz: '0.001' })] }
+  await page.clock.fastForward(10_000)
+  await expect(move.getByRole('textbox', { name: 'Size' })).toHaveValue('0.001')
+  await expect(move.getByRole('button', { name: 'Move order' })).toBeDisabled()
+  await move.getByRole('textbox', { name: 'Price', exact: true }).fill('70500')
+  await move.getByRole('button', { name: 'Move to 70,500' }).click()
+  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+  expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+    type: 'batchModify',
+    modifies: [{ oid: 41, order: { a: BTC, b: true, p: '70500', s: '0.001' } }],
+  })
+})
+
 test('close all keeps its report after the last position closes', async ({ page, wallet: _wallet }) => {
   const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
   hyperliquid.exchange = () => replyOf('close')
@@ -298,6 +353,17 @@ test('the positions table shows mark, return on margin and the legs', async ({ p
   await expect(account.getByRole('button', { name: 'BTC take profit and stop loss 84,000 / —' })).toContainText(
     '84,000 / —',
   )
+})
+
+test('a position with only legs placed with the order points to them in the orders', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { account } = await holding(page, [BTC_LONG], [SIZED_TAKE_PROFIT])
+  await expect(account.getByRole('button', { name: 'Add TP/SL to BTC' })).toHaveCount(0)
+  await account.getByRole('button', { name: 'View BTC take profit and stop loss orders' }).click()
+  await expect(account.getByRole('radio', { name: 'Orders 1' })).toBeChecked()
+  await expect(account.getByRole('button', { name: 'Move', exact: true })).toBeVisible()
 })
 
 test('a trailing stop row reads its activation and how far it trails', async ({ page, wallet: _wallet }) => {

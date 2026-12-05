@@ -411,8 +411,9 @@ async function modify(ctx: VenueContext, ref: OrderRef, intent: OrderIntent): Pr
 
 /**
  * A set moves the leg that stands for the position with batchModify, at size 0 so it stays a
- * whole-position leg, or adds one with a positionTpsl order. Removed and extra legs are canceled
- * last, so the position is never left without the exit asked for.
+ * whole-position leg, or a leg with a size of its own at that size; with no leg to move it adds one
+ * with a positionTpsl order. Removed and extra legs are canceled last, so the position is never
+ * left without the exit asked for.
  */
 async function protect(ctx: VenueContext, intent: ProtectIntent): Promise<CommandOutcome> {
   const market = await asset(ctx, intent.spec.venueSymbol)
@@ -434,7 +435,8 @@ async function protect(ctx: VenueContext, intent: ProtectIntent): Promise<Comman
     const px = wireDecimal(edit.px, intent.spec.scale.px)
     const issue = checkPrice(market.spec, px)
     if (issue) fail({ kind: 'invalid-order', detail: `${capitalized(name)} ${px}: ${issue} on this network` })
-    const wire = exitWire(market, closing, tpsl, edit.px, '0', edit.clientId)
+    const size = edit.size === undefined ? '0' : wireDecimal(edit.size, intent.spec.scale.qty)
+    const wire = exitWire(market, closing, tpsl, edit.px, size, edit.clientId)
     const [moved, ...extra] = edit.legs
     if (moved) moves.push({ oid: refParts(moved).oid, order: wire })
     else adds.push(wire)

@@ -1,7 +1,7 @@
 import { bytesToHex } from 'viem'
 import { z } from 'zod'
 import { decimalsOf, parsePx, parseQty, wireDecimal } from '@tape/core/fixed'
-import type { Px, Scale } from '@tape/core/fixed'
+import type { Px, Qty, Scale } from '@tape/core/fixed'
 import type { Network } from '@tape/core/ids'
 import { canceled, onMarket } from '../cancel-all'
 import { closeEach } from '../close-all'
@@ -357,18 +357,15 @@ async function modify(ctx: VenueContext, ref: OrderRef, intent: OrderIntent): Pr
 
 /**
  * dYdX has no whole-position exit, so each leg is a reduce-only conditional market order for the
- * position's size. The cancels of the legs it replaces and the new legs go in one transaction, which
+ * position's size, or the leg's own when one leg moves. The cancels of the legs it replaces and the new legs go in one transaction, which
  * the chain runs whole or not at all.
  */
 async function protect(ctx: VenueContext, intent: ProtectIntent): Promise<CommandOutcome> {
   const ticker = intent.spec.venueSymbol
   const perp = await market(ctx, ticker)
-  const size = wireDecimal(intent.size, intent.spec.scale.qty)
-  const sizeIssue = checkSize(perp.spec, size)
-  if (sizeIssue) fail({ kind: 'invalid-order', detail: `Size ${size}: ${sizeIssue} on this network` })
   const closing: Side = intent.position === 'long' ? 'sell' : 'buy'
   const cancels: OrderRef[] = []
-  const places: { tpsl: 'tp' | 'sl'; trigger: Px; clientId: ClientOrderId }[] = []
+  const places: { tpsl: 'tp' | 'sl'; trigger: Px; clientId: ClientOrderId; size: Qty }[] = []
   const notes: string[] = []
   for (const [tpsl, edit, name] of [
     ['tp', intent.takeProfit, EXIT_NAMES.tp],
@@ -383,16 +380,21 @@ async function protect(ctx: VenueContext, intent: ProtectIntent): Promise<Comman
     const px = wireDecimal(edit.px, intent.spec.scale.px)
     const issue = checkPrice(perp.spec, px)
     if (issue) fail({ kind: 'invalid-order', detail: `${capitalized(name)} ${px}: ${issue} on this network` })
-    places.push({ tpsl, trigger: parsePx(px, perp.spec.scale), clientId: edit.clientId })
+    const size = wireDecimal(edit.size ?? intent.size, intent.spec.scale.qty)
+    const sizeIssue = checkSize(perp.spec, size)
+    if (sizeIssue) fail({ kind: 'invalid-order', detail: `Size ${size}: ${sizeIssue} on this network` })
+    places.push({
+      tpsl,
+      trigger: parsePx(px, perp.spec.scale),
+      clientId: edit.clientId,
+      size: parseQty(size, perp.spec.scale),
+    })
     notes.push(`${name} at ${notePrice(edit.px, intent.spec.scale)}`)
   }
   const detail = exitDetail(notes)
   if (cancels.length === 0 && places.length === 0) return { kind: 'done', detail }
   const { default: Long } = await import('long')
-  const baseQuantums = Long.fromString(
-    quantums(parseQty(size, perp.spec.scale), perp.spec.scale, perp).toString(),
-    true,
-  )
+  const baseQuantums = (size: Qty) => Long.fromString(quantums(size, perp.spec.scale, perp).toString(), true)
   const { SubaccountInfo } = await sdk()
   const wallet = await walletOf(mnemonicOf(ctx))
   const address = wallet.address ?? ''
@@ -426,7 +428,7 @@ async function protect(ctx: VenueContext, intent: ProtectIntent): Promise<Comman
                 clientIdOf(leg.clientId),
                 perp.clobPairId,
                 SIDE[closing],
-                baseQuantums,
+                baseQuantums(leg.size),
                 units(worstPrice(perp.spec, closing, leg.trigger, exitSlippageBps(ticker))),
                 TIF.ioc,
                 FLAGS.conditional,

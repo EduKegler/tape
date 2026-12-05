@@ -705,6 +705,44 @@ describe('orderly take profit and stop loss', () => {
     ])
   })
 
+  it('moves only the leg of a TP_SL root that was asked for, by an edit of that root', async () => {
+    const { ctx, sent } = orderlyWith([both])
+    const moved: ExitEdit = {
+      kind: 'set',
+      px: parsePx('99500', perp.scale),
+      clientId: newClientId(),
+      legs: ['PERP_BTC_USDC:301:300' as OrderRef],
+      size: 1 as Qty,
+    }
+    expect(await orderly.execute(ctx, protect(moved, { kind: 'keep' }))).toEqual({
+      kind: 'done',
+      detail: 'Take profit at 99,500',
+    })
+    expect(writes(sent)).toEqual([
+      [
+        'PUT',
+        'https://testnet-api.orderly.org/v1/algo/order',
+        '{"order_id":300,"child_orders":[{"order_id":301,"trigger_price":99500}]}',
+      ],
+    ])
+  })
+
+  it('refuses to move a stop, and leaves the positional TP/SL alone', async () => {
+    const { ctx, sent } = orderlyWith([both])
+    const moved: ExitEdit = {
+      kind: 'set',
+      px: parsePx('65000', perp.scale),
+      clientId: newClientId(),
+      legs: ['PERP_BTC_USDC:400:400' as OrderRef],
+      size: 1 as Qty,
+    }
+    expect(await failureOf(orderly.execute(ctx, protect({ kind: 'keep' }, moved)))).toEqual({
+      kind: 'unsupported',
+      detail: 'Tape moves only take profit and stop loss legs on Orderly',
+    })
+    expect(writes(sent)).toEqual([])
+  })
+
   it('cancels the root when both legs go, and sends nothing when a leg is set where it already is', async () => {
     const gone = orderlyWith([both])
     await orderly.execute(gone.ctx, protect({ kind: 'remove', legs: [] }, { kind: 'remove', legs: [] }))
