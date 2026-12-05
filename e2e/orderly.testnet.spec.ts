@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
+import { recordedWrite } from '@tape/trade/fixtures'
 import { connectWallet, expect, expectAccessible, openMarket, panel, test } from './fixtures'
-import { fakeOrderly } from './orderly'
+import { fakeOrderly, recordedAccount, recordedReply, trades } from './orderly'
 import { ACCOUNTS } from './wallet'
 
 const ARBITRUM_SEPOLIA = 421614
@@ -75,10 +76,12 @@ test('enabling Orderly registers the account and adds a key that cannot withdraw
   const signed = [registration, addKey].map((ask) => (ask?.kind === 'sign' ? ask.typedData.message : null))
   expect(orderly.sent).toEqual([
     {
+      method: 'POST',
       path: '/v1/register_account',
       body: { message: signed[0], signature: expect.any(String), userAddress: ACCOUNTS.alice.toLowerCase() },
     },
     {
+      method: 'POST',
       path: '/v1/orderly_key',
       body: { message: signed[1], signature: expect.any(String), userAddress: ACCOUNTS.alice.toLowerCase() },
     },
@@ -121,4 +124,116 @@ test('a setup step already done reads done in text', async ({ page, wallet: _wal
   await connectWallet(page, ticket.getByRole('button', { name: 'Connect wallet' }))
   const steps = ticket.getByRole('listitem')
   await expect(steps).toHaveText(['Register an Orderly account, done', 'Add a trading key'])
+})
+
+/** Connects alice to an Orderly account already registered, which answers its reads as `read` recorded them. */
+async function holding(page: Page, read: string) {
+  const orderly = await fakeOrderly(page, 'testnet')
+  orderly.registered.value = true
+  orderly.account = recordedAccount(read)
+  await openMarket(page, '/orderly/BTC?interval=1m')
+  const ticket = panel(page, 'Order ticket')
+  await connectWallet(page, ticket.getByRole('button', { name: 'Connect wallet' }))
+  await ticket.getByRole('button', { name: 'Enable trading' }).click()
+  await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
+  const account = panel(page, 'Account')
+  await expect(account.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
+  return { orderly, account }
+}
+
+/** Answers the next write with what Orderly testnet answered in case `write`, and each read after it as in `after`. */
+function onWrite(orderly: Awaited<ReturnType<typeof fakeOrderly>>, write: string, after: string) {
+  orderly.answer = () => {
+    orderly.account = recordedAccount(after)
+    return recordedReply(write)
+  }
+}
+
+/** The body Tape sent in case `name` on Orderly testnet, with the client order id each send draws anew. */
+const recordedBody = (name: string) => ({
+  ...(recordedWrite('orderly', name).exchanges.at(-1)!.request as Record<string, unknown>),
+  client_order_id: expect.stringMatching(/^0x[0-9a-f]{32}$/),
+})
+
+test('a take profit set on an Orderly position goes out for the whole position and reads back armed', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  // Orderly testnet's recorded long of 0.0004 BTC, with one buy limit and no take profit or stop loss.
+  const { orderly, account } = await holding(page, 'accountOpen')
+  onWrite(orderly, 'takeProfit', 'accountHeld')
+  await account.getByRole('button', { name: 'Add TP/SL to PERP_BTC_USDC' }).click()
+  const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+  await ruler.getByRole('textbox', { name: 'Take profit price' }).fill('90000')
+  await ruler.getByRole('button', { name: 'Set TP 90,000.0' }).click()
+  await expect.poll(() => trades(orderly.sent).length).toBe(1)
+  // The same take profit, at 90,000, that Orderly testnet took in the recording.
+  expect(trades(orderly.sent)).toEqual([{ method: 'POST', path: '/v1/algo/order', body: recordedBody('takeProfit') }])
+  await expect(ruler.getByRole('status')).toHaveText('Take profit at 90,000')
+
+  await expect(
+    account.getByRole('button', { name: 'PERP_BTC_USDC take profit and stop loss 90,000.0 / —' }),
+  ).toBeVisible()
+  await expect(ruler.getByText(/^Armed 90,000\.0/)).toBeVisible()
+})
+
+test('cancel on an Orderly order row sends one cancel for that order and the list reads without it', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  // Orderly testnet's recorded long with its buy limit at 30,055.7 and its take profit at 90,000.
+  const { orderly, account } = await holding(page, 'accountHeld')
+  await account.getByRole('radio', { name: 'Orders 2' }).click()
+  onWrite(orderly, 'cancel', 'accountAfterCancel')
+  await account
+    .getByRole('row')
+    .filter({ hasText: '30,055.7' })
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click()
+  await expect.poll(() => trades(orderly.sent).length).toBe(1)
+  // Order 4007244501 is the buy limit in the recorded read.
+  expect(trades(orderly.sent)).toEqual([
+    { method: 'DELETE', path: '/v1/order?order_id=4007244501&symbol=PERP_BTC_USDC', body: null },
+  ])
+  await expect(account.getByRole('status')).toHaveText('Canceled')
+
+  await expect(account.getByRole('radio', { name: 'Orders 1' })).toBeVisible()
+  await expect(account.getByRole('row').filter({ hasText: '30,055.7' })).toHaveCount(0)
+  await expect(account.getByRole('row').filter({ hasText: '90,000.0 trigger' })).toBeVisible()
+})
+
+test('closing an Orderly position at market sends one reduce-only IOC and the table reads it gone', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  // Orderly testnet's recorded long of 0.0004 BTC, with its take profit at 90,000.
+  const { orderly, account } = await holding(page, 'accountAfterCancel')
+  await account.getByRole('button', { name: 'Close', exact: true }).click()
+  const close = page.getByRole('dialog', { name: /^BTC Long/ })
+  await expect(close.getByRole('radio', { name: 'All' })).toBeChecked()
+  await expect(close.getByRole('radio', { name: 'Market' })).toBeChecked()
+  // Orderly testnet's recorded answer to a reduce-only IOC sell of 0.0004 BTC, and its read after.
+  onWrite(orderly, 'close', 'accountAfterClose')
+  await close.getByRole('button', { name: 'Close 0.00040 BTC at market' }).click()
+  await expect.poll(() => trades(orderly.sent).length).toBe(1)
+  expect(trades(orderly.sent)).toEqual([
+    {
+      method: 'POST',
+      path: '/v1/order',
+      body: {
+        symbol: 'PERP_BTC_USDC',
+        client_order_id: expect.stringMatching(/^0x[0-9a-f]{32}$/),
+        order_type: 'IOC',
+        order_price: expect.any(Number),
+        order_quantity: 0.0004,
+        side: 'SELL',
+        reduce_only: true,
+      },
+    },
+  ])
+  // A market sell crosses the fake book's best bid, 79,800.1.
+  const [sell] = trades(orderly.sent)
+  expect((sell?.body as { order_price: number }).order_price).toBeLessThan(79800.1)
+  // The popover leaves with the position, so the read after the close is what shows.
+  await expect(account.getByText('No open positions.')).toBeVisible()
 })
