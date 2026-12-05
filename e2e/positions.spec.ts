@@ -364,6 +364,90 @@ test(
 )
 
 test(
+  'a resting order moves five ticks per arrow on the ruler and goes out as a modify',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Move', exact: true }).click()
+    const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+    const handle = move.getByRole('slider', { name: 'Limit price' })
+    await handle.focus()
+    // Five significant figures leave a one dollar tick at 70,000, and the key step is five ticks; Shift moves ten steps.
+    await page.keyboard.press('ArrowRight')
+    await expect(handle).toHaveAttribute('aria-valuenow', '70005')
+    await page.keyboard.press('Shift+ArrowLeft')
+    await expect(handle).toHaveAttribute('aria-valuenow', '69955')
+    // Hyperliquid testnet's recorded answer to a modify that rests, as order 64334777346.
+    onWrite(hyperliquid, replyOf('modifyResting'), {
+      frontendOpenOrders: [order('BTC', 64334777346, { limitPx: '69955.0' })],
+    })
+    await move.getByRole('button', { name: 'Move to 69,955' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+      type: 'batchModify',
+      modifies: [
+        { oid: 41, order: { a: BTC, b: true, p: '69955', s: '0.002', r: false, t: { limit: { tif: 'Gtc' } } } },
+      ],
+    })
+    await expect(account.getByRole('row').filter({ hasText: '69,955' })).toBeVisible()
+  },
+)
+
+test(
+  'dragging the Move handle and clicking the line send the price the handle shows',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    hyperliquid.exchange = () => replyOf('modifyResting')
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Move', exact: true }).click()
+    const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+    const handle = move.getByRole('slider', { name: 'Limit price' })
+    const box = (await move.getByRole('group', { name: 'BTC price ruler, lower prices on the left' }).boundingBox())!
+    // The track sits halfway down the ruler's 100 unit tall viewBox.
+    const trackY = box.y + box.height * 0.5
+
+    await handle.hover()
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.9, trackY)
+    await page.mouse.up()
+    await expect(handle).toBeFocused()
+    const dragged = Number(await handle.getAttribute('aria-valuenow'))
+    expect(dragged).toBeGreaterThan(70000)
+
+    await page.mouse.click(box.x + box.width * 0.1, trackY)
+    await expect(handle).not.toHaveAttribute('aria-valuenow', String(dragged))
+    const clicked = Number(await handle.getAttribute('aria-valuenow'))
+    expect(clicked).toBeLessThan(dragged)
+
+    const shown = clicked.toLocaleString('en-US')
+    await move.getByRole('button', { name: `Move to ${shown}` }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+      type: 'batchModify',
+      modifies: [{ oid: 41, order: { a: BTC, p: String(clicked) } }],
+    })
+  },
+)
+
+test(
+  'clicking the TP/SL line above the mark of a long places the take profit',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    await account.getByRole('button', { name: 'Add TP/SL to BTC' }).click()
+    const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+    const box = (await ruler.getByRole('group', { name: /^BTC price ruler/ }).boundingBox())!
+    // The track sits halfway down the ruler's 100 unit tall viewBox.
+    await page.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.5)
+    await expect(ruler.getByRole('slider', { name: 'Take profit' })).not.toHaveAttribute('aria-valuetext', 'not set')
+    await expect(ruler.getByRole('slider', { name: 'Stop loss' })).toHaveAttribute('aria-valuetext', 'not set')
+    expect(writes(hyperliquid.sent)).toEqual([])
+  },
+)
+
+test(
   'closing half at a limit rests one reduce-only order',
   { tag: '@each-network' },
   async ({ page, network, wallet: _wallet }) => {
