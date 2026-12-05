@@ -6,7 +6,7 @@ import type { Px, Scale } from '@tape/core/fixed'
 import type { MarketSpec } from '@tape/core/market'
 import type { Network } from '@tape/core/ids'
 import { isRecord } from '@tape/core/json'
-import { canceled, onMarket } from '../cancel-all'
+import { alreadyGone, canceled, onMarket } from '../cancel-all'
 import { closeEach } from '../close-all'
 import { EXIT_NAMES, capitalized, exitDetail, notePrice } from '../protect'
 import { checkPrice, checkSize, midPrice, worstPrice } from '../intent'
@@ -373,16 +373,18 @@ async function modify(ctx: VenueContext, ref: OrderRef, intent: OrderIntent): Pr
   return { kind: 'placed', status: 'accepted', detail: `Edit of order ${orderId}: ${data.status}` }
 }
 
-async function ignoringGone(work: Promise<unknown>): Promise<void> {
+async function ignoringGone(work: Promise<unknown>): Promise<boolean> {
   try {
     await work
+    return false
   } catch (error) {
     if (!(error instanceof TradeFailure && error.error === notFound)) throw error
+    return true
   }
 }
 
 /** A leg of a TP/SL root is turned off rather than canceled, as Orderly's SDK does, so the other leg stays. */
-async function cancel(ctx: VenueContext, ref: OrderRef): Promise<void> {
+async function cancel(ctx: VenueContext, ref: OrderRef): Promise<boolean> {
   const [symbol, id, root] = ref.split(':')
   if (root === undefined)
     return ignoringGone(signed(ctx, 'DELETE', cancelPath(symbol!, Number(id)), SOME_DATA, '', classifyOrder))
@@ -516,8 +518,7 @@ async function execute(ctx: VenueContext, command: Command): Promise<CommandOutc
     case 'protect':
       return protect(ctx, command.intent)
     case 'cancel':
-      await cancel(ctx, command.order)
-      return { kind: 'done', detail: 'Canceled' }
+      return (await cancel(ctx, command.order)) ? alreadyGone : { kind: 'done', detail: 'Canceled' }
     case 'cancel-all': {
       const [listed, algo] = await Promise.all([
         signed(ctx, 'GET', '/v1/orders?status=INCOMPLETE', Orders),

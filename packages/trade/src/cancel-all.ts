@@ -8,3 +8,9 @@ export const canceled = (orders: readonly OpenOrder[]): CommandOutcome =>
   orders.length === 0
     ? { kind: 'done', detail: 'Nothing to cancel' }
     : { kind: 'canceled', orders, detail: `Canceled ${orders.length}` }
+
+/** No venue says whether an order it no longer holds filled or was canceled, so the note does not pick. */
+export const alreadyGone: CommandOutcome = {
+  kind: 'done',
+  detail: 'Nothing to cancel. It already filled or was canceled. Check Fills.',
+}
