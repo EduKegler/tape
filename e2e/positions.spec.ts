@@ -458,6 +458,43 @@ for (const { what, tab, trigger, dialog } of [
     },
   )
 
+test.describe('fills', () => {
+  test.use({ timezoneId: 'UTC' })
+
+  test(
+    'the Fills tab lists the account recent fills',
+    { tag: '@each-network' },
+    async ({ page, network, wallet: _wallet }) => {
+      // Hyperliquid's userFills answers in the shape of the userFillsByTime recorded for the history page.
+      const recorded = JSON.parse(
+        readFileSync(new URL('../packages/trade/src/__fixtures__/history.hyperliquid.json', import.meta.url), 'utf8'),
+      ) as { exchanges: { body?: { type?: string }; response: unknown[] }[] }
+      const fills = recorded.exchanges.find((exchange) => exchange.body?.type === 'userFillsByTime')!.response
+      const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+      hyperliquid.account = { ...hyperliquid.account, userFills: fills.slice(0, 2) }
+      await page.clock.fastForward(10_000)
+      await account.getByRole('radio', { name: 'Fills' }).click()
+      const rows = account.getByRole('row').filter({ has: page.getByRole('cell') })
+      // 1774947931885 ms is 2026-03-31 09:05:31.885 UTC and 1774948132164 ms is 09:08:52.164 UTC.
+      await expect(rows.nth(0).getByRole('cell')).toHaveText(['SOL', 'Buy', '82.383', '0.9', '0.069102', '09:05:31'])
+      await expect(rows.nth(1).getByRole('cell')).toHaveText(['SOL', 'Sell', '82.2', '0.14', '0.010725', '09:08:52'])
+      await expect(rows).toHaveCount(2)
+    },
+  )
+
+  test(
+    'the Fills tab says when there are no fills',
+    { tag: '@each-network' },
+    async ({ page, network, wallet: _wallet }) => {
+      const { account } = await holding(page, network, [BTC_LONG], [])
+      await account.getByRole('radio', { name: 'Fills' }).click()
+      await expect(account.getByText('No fills yet.')).toBeVisible()
+      await settled(page)
+      await expectAccessible(page)
+    },
+  )
+})
+
 test(
   'closing half at a limit rests one reduce-only order',
   { tag: '@each-network' },
