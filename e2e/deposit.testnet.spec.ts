@@ -435,3 +435,62 @@ test('several deposits at once read as a count beside Deposit', async ({ page, w
   expect(wallet.askedFor('send')).toEqual([])
   expect(chains.unanswered()).toEqual([])
 })
+
+test('a sped up deposit follows the new hash to the credit', async ({ page, wallet }) => {
+  const spedUp = `0x${'ef'.repeat(32)}` as const
+  wallet.holdSends()
+  const { dialog, chains, hyperliquid, amount } = await openDeposit(page)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  // Hyperliquid's ledger names a bridge deposit by the Arbitrum transaction hash, here the one the chain mined.
+  hyperliquid.account.userNonFundingLedgerUpdates = [
+    { time: RECORDED_AT + 30_000, hash: spedUp, delta: { type: 'deposit', usdc: '10.0' } },
+  ]
+  chains.replace(SENT, spedUp, 'repriced')
+  wallet.answerSend(SENT)
+
+  const slip = dialog.getByRole('region', { name: 'Deposit slip' })
+  await expect(slip.getByRole('link', { name: /0xefef…efef$/ })).toBeVisible()
+  await page.clock.fastForward(5_000)
+  await expect(slip.getByRole('status')).toHaveText(/^Credited 10 USDC[\d:]{8}$/)
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a second tab does not overwrite an outcome the first tab stored', async ({ page, context, wallet: _wallet }) => {
+  const confirming = stored({ hash: SENT, seen: false })
+  await seedDeposits(page, [confirming])
+  const { chains } = await openDeposit(page)
+  await page.keyboard.press('Escape')
+
+  const other = await context.newPage()
+  await other.clock.install({ time: RECORDED_AT })
+  await seedDeposits(other, [confirming])
+  await fakeHyperliquid(other, 'testnet')
+  const otherChains = await fakeChains(other, 'testnet')
+  otherChains.fund(ARBITRUM_SEPOLIA, ACCOUNTS.alice, { native: 10n ** 16n, tokens: { [BRIDGE_USDC]: 50_000_000n } })
+  await openMarket(other, '/hyperliquid/BTC?interval=1m')
+  await expect(panel(other, 'Account').getByRole('button', { name: 'Depositing 10 USDC confirming' })).toBeVisible()
+
+  // The tabs ask their own fake chains, so they can disagree: the first sees a revert, the second a success.
+  chains.mine(SENT, 'reverted')
+  await expect(panel(page, 'Account').getByRole('button', { name: 'Deposit of 10 USDC reverted' })).toBeVisible()
+  await expect(panel(other, 'Account').getByRole('button', { name: 'Deposit of 10 USDC reverted' })).toBeVisible()
+  const receipt = other.waitForResponse(
+    async (response) =>
+      (response.request().postDataJSON() as { method?: string } | null)?.method === 'eth_getTransactionReceipt'
+      && ((await response.json()) as { result: unknown }).result !== null,
+  )
+  otherChains.mine(SENT, 'success')
+  await receipt
+  await other.clock.runFor(1_000)
+
+  const records = await other.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key) ?? '[]') as unknown,
+    `tape:trade:v1:hyperliquid:testnet:${ACCOUNTS.alice.toLowerCase()}:deposits`,
+  )
+  expect(records).toEqual([expect.objectContaining({ hash: SENT, gasPaid: null, outcome: { stage: 'reverted' } })])
+  await expect(panel(other, 'Account').getByRole('button', { name: 'Deposit of 10 USDC reverted' })).toBeVisible()
+  expect(chains.unanswered()).toEqual([])
+  expect(otherChains.unanswered()).toEqual([])
+})
