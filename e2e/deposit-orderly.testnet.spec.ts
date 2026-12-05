@@ -67,6 +67,7 @@ test('a registered address sees the LayerZero fee and the wallet is asked to app
       tx: {
         to: USDC,
         data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [VAULT, 10_000_000n] }),
+        value: 0n,
         chainId: ARBITRUM_SEPOLIA,
       },
     },

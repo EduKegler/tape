@@ -77,6 +77,7 @@ test('a wallet that refuses the deposit gets the bridge transfer and nothing is 
       tx: {
         to: BRIDGE_USDC,
         data: encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [BRIDGE, 10_000_000n] }),
+        value: 0n,
         chainId: ARBITRUM_SEPOLIA,
       },
     },

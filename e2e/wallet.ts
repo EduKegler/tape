@@ -27,6 +27,7 @@ interface SignRequest extends TypedData {
 interface Transaction {
   readonly to: Address
   readonly data: Hex
+  readonly value: bigint
   readonly chainId: number | null
 }
 
@@ -220,14 +221,19 @@ export async function installWallet(context: BrowserContext, names: readonly str
         return { result: state.unstable && signNumber % 2 === 0 ? otherSignature(signature) : signature, emit: [] }
       }
       case 'eth_sendTransaction': {
-        const tx = params[0] as { from: string; to: Address; data: Hex; chainId?: Hex }
+        const tx = params[0] as { from: string; to: Address; data: Hex; value?: Hex; chainId?: Hex }
         const from = accountOf(tx.from)
         if (!from) return { error: { code: UNAUTHORIZED, message: `The test wallet does not hold ${tx.from}` } }
         state.asked.push({
           kind: 'send',
           from,
           chainId: state.chainId,
-          tx: { to: getAddress(tx.to), data: tx.data, chainId: tx.chainId ? Number(tx.chainId) : null },
+          tx: {
+            to: getAddress(tx.to),
+            data: tx.data,
+            value: BigInt(tx.value ?? '0x0'),
+            chainId: tx.chainId ? Number(tx.chainId) : null,
+          },
         })
         return { error: { code: USER_REJECTED, message: 'The test wallet only reads' } }
       }
