@@ -15,7 +15,7 @@ const base = {
 
 describe('panel state', () => {
   it('shows nothing beside live data on an open socket', () => {
-    expect(panelState(base)).toEqual({ data: 'live', connection: 'connected', text: null })
+    expect(panelState(base)).toEqual({ data: 'live', connection: 'connected', text: null, age: null })
   })
 
   it('says it is loading before the first frame on an open socket', () => {
@@ -23,6 +23,7 @@ describe('panel state', () => {
       data: 'empty',
       connection: 'connected',
       text: 'Loading…',
+      age: null,
     })
   })
 
@@ -30,8 +31,17 @@ describe('panel state', () => {
     expect(panelState({ ...base, status: 'stale', liveAt: NOW - 12_000 })).toEqual({
       data: 'stale',
       connection: 'reconnecting',
-      text: 'Reconnecting · 12 s old',
+      text: 'Reconnecting',
+      age: '12 s old',
     })
+  })
+
+  it('keeps the state word the same as the clock ticks, so only the age changes', () => {
+    const stale = { ...base, status: 'stale', liveAt: NOW - 12_000 } as const
+    const first = panelState(stale)
+    const second = panelState({ ...stale, now: NOW + 1_000 })
+    expect([first.text, first.age]).toEqual(['Reconnecting', '12 s old'])
+    expect([second.text, second.age]).toEqual(['Reconnecting', '13 s old'])
   })
 
   it('names the venue it waits for when nothing arrived and the socket reconnects', () => {
@@ -39,6 +49,7 @@ describe('panel state', () => {
       data: 'empty',
       connection: 'reconnecting',
       text: 'Waiting for Hyperliquid',
+      age: null,
     })
   })
 
@@ -46,7 +57,8 @@ describe('panel state', () => {
     expect(panelState({ ...base, status: 'stale', liveAt: NOW - 40_000, sockets: 0 })).toEqual({
       data: 'stale',
       connection: 'down',
-      text: 'Offline · 40 s old',
+      text: 'Offline',
+      age: '40 s old',
     })
   })
 
@@ -61,7 +73,8 @@ describe('panel state', () => {
     expect(panelState({ ...base, liveAt: NOW - 15_001 })).toEqual({
       data: 'stale',
       connection: 'connected',
-      text: 'No updates · 15 s old',
+      text: 'No updates',
+      age: '15 s old',
     })
     expect(panelState({ ...base, liveAt: NOW - 15_000 }).data).toBe('live')
   })
@@ -71,7 +84,7 @@ describe('panel state', () => {
   })
 
   it('counts minutes past two minutes', () => {
-    expect(panelState({ ...base, status: 'stale', liveAt: NOW - 180_000 }).text).toBe('Reconnecting · 3 min old')
+    expect(panelState({ ...base, status: 'stale', liveAt: NOW - 180_000 }).age).toBe('3 min old')
   })
 
   it('puts a read error ahead of every other state', () => {
@@ -79,6 +92,7 @@ describe('panel state', () => {
       data: 'error',
       connection: 'reconnecting',
       text: 'Could not load history.',
+      age: null,
     })
   })
 })
@@ -91,6 +105,7 @@ describe('hub read error', () => {
       data: 'error',
       connection: 'connected',
       text: READ_ERROR,
+      age: null,
     })
   })
 
@@ -98,7 +113,8 @@ describe('hub read error', () => {
     expect(panelState({ ...base, status: 'stale', liveAt: NOW - 12_000, readError: READ_ERROR })).toEqual({
       data: 'stale',
       connection: 'reconnecting',
-      text: 'Reconnecting · 12 s old',
+      text: 'Reconnecting',
+      age: '12 s old',
     })
   })
 
@@ -116,16 +132,31 @@ describe('hub read error', () => {
 describe('read state', () => {
   const READ_AT = Date.UTC(2026, 10, 2, 14, 3, 12)
 
+  it('splits the word from the age while it reads again, so only the age ticks', () => {
+    expect(readState({ readAt: READ_AT - 5_000, reading: true, now: READ_AT })).toEqual({
+      data: 'stale',
+      connection: 'connected',
+      text: 'Reading…',
+      age: '5 s old',
+    })
+  })
+
   it('says it is loading before the first read', () => {
     expect(readState({ readAt: null, reading: true, now: READ_AT })).toEqual({
       data: 'empty',
       connection: 'connected',
       text: 'Loading…',
+      age: null,
     })
   })
 
   it('says nothing when there is nothing to read', () => {
-    expect(readState({ readAt: null, reading: false, now: READ_AT })).toMatchObject({ data: 'empty', text: null })
+    expect(readState({ readAt: null, reading: false, now: READ_AT })).toEqual({
+      data: 'empty',
+      connection: 'connected',
+      text: null,
+      age: null,
+    })
   })
 
   it('shows the UTC time of a settled read', () => {
@@ -133,6 +164,7 @@ describe('read state', () => {
       data: 'live',
       connection: 'connected',
       text: 'Read 14:03:12 UTC',
+      age: null,
     })
   })
 
@@ -140,7 +172,8 @@ describe('read state', () => {
     expect(readState({ readAt: READ_AT, reading: true, now: READ_AT + 70_000 })).toEqual({
       data: 'stale',
       connection: 'connected',
-      text: 'Reading… · 70 s old',
+      text: 'Reading…',
+      age: '70 s old',
     })
   })
 
@@ -148,7 +181,8 @@ describe('read state', () => {
     expect(readState({ readAt: READ_AT, reading: false, failed: true, now: READ_AT + 25_000 })).toEqual({
       data: 'stale',
       connection: 'connected',
-      text: 'Read 14:03:12 UTC · 25 s old',
+      text: 'Read 14:03:12 UTC',
+      age: '25 s old',
     })
   })
 })

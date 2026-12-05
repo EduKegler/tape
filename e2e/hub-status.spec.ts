@@ -49,6 +49,14 @@ test('the book goes stale when its socket drops and live again after the replay 
   await expect(footer(page).getByText('Sockets 4', { exact: true })).toBeVisible()
 })
 
+test('the book announces that it is reconnecting once, not its age every second', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await send(page, { drop: 'hyperliquid' })
+  const book = panel(page, 'Order book')
+  await expect(book.getByText(/^Reconnecting · \d+ s old$/)).toBeVisible()
+  await expect(book.locator('[aria-live="polite"]')).toHaveText('Reconnecting')
+})
+
 test('a venue whose socket dropped keeps its quote in the venues table but loses its best mark', async ({ page }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const venues = panel(page, 'Venues')

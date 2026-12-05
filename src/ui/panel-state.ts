@@ -8,6 +8,7 @@ export interface PanelState {
   readonly data: DataState
   readonly connection: Connection
   readonly text: string | null
+  readonly age: string | null
 }
 
 export const STALE_AFTER_MS = 15_000
@@ -48,13 +49,18 @@ export function panelState({
       : status === 'stale' || (status === 'syncing' && liveAt !== null)
         ? 'reconnecting'
         : 'connected'
-  if (error) return { data: 'error', connection, text: error }
-  if (liveAt === null && readError) return { data: 'error', connection, text: readError }
+  if (error) return { data: 'error', connection, text: error, age: null }
+  if (liveAt === null && readError) return { data: 'error', connection, text: readError, age: null }
   if (liveAt === null)
-    return { data: 'empty', connection, text: connection === 'connected' ? 'Loading…' : `Waiting for ${source}` }
+    return {
+      data: 'empty',
+      connection,
+      text: connection === 'connected' ? 'Loading…' : `Waiting for ${source}`,
+      age: null,
+    }
   const quiet = staleAfterMs !== null && now - liveAt > staleAfterMs
-  if (connection === 'connected' && !quiet) return { data: 'live', connection, text: null }
-  return { data: 'stale', connection, text: `${CONNECTION_WORD[connection]} · ${ageText(now - liveAt)}` }
+  if (connection === 'connected' && !quiet) return { data: 'live', connection, text: null, age: null }
+  return { data: 'stale', connection, text: CONNECTION_WORD[connection], age: ageText(now - liveAt) }
 }
 
 export function readState({
@@ -68,11 +74,11 @@ export function readState({
   failed?: boolean
   now: number
 }): PanelState {
-  if (readAt === null) return { data: 'empty', connection: 'connected', text: reading ? 'Loading…' : null }
-  if (reading) return { data: 'stale', connection: 'connected', text: `Reading… · ${ageText(now - readAt)}` }
+  if (readAt === null) return { data: 'empty', connection: 'connected', text: reading ? 'Loading…' : null, age: null }
+  if (reading) return { data: 'stale', connection: 'connected', text: 'Reading…', age: ageText(now - readAt) }
   const readTime = `Read ${new Date(readAt).toISOString().slice(11, 19)} UTC`
-  if (failed) return { data: 'stale', connection: 'connected', text: `${readTime} · ${ageText(now - readAt)}` }
-  return { data: 'live', connection: 'connected', text: readTime }
+  if (failed) return { data: 'stale', connection: 'connected', text: readTime, age: ageText(now - readAt) }
+  return { data: 'live', connection: 'connected', text: readTime, age: null }
 }
 
 export function hubOffline(stats: Pick<HubStats, 'sockets' | 'wantedVenues'> | null): boolean {
