@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useSelector } from '@tanstack/react-store'
 import type { MarketSpec } from '@tape/core/market'
 import { closeIntents } from '@tape/trade/close-all'
-import type { CloseScope } from '@tape/trade/close-all'
+import type { CloseScope, Skipped } from '@tape/trade/close-all'
 import type { CloseExit } from '@tape/trade/intent'
 import { orderKindLabel, pnlAt } from '@tape/trade/position'
 import type { AccountRef, Capabilities, CloseRow, OpenOrder, Position } from '@tape/trade/types'
@@ -83,31 +83,39 @@ export function CloseAllPanel({
     const spec = specOf(position.symbol)
     return spec ? shownSize(spec, position.size) : position.size.replace(/^-/, '')
   }
-  const [sent, setSent] = useState<readonly Position[]>([])
+  const [attempt, setAttempt] = useState<{
+    readonly sent: readonly Position[]
+    readonly skipped: readonly Skipped[]
+    readonly sentAny: boolean
+  } | null>(null)
   const send = (chosen: readonly Position[]) => {
-    const { intents } = closeIntents(chosen, specOf, 'all', exit)
-    setSent(chosen)
+    const { intents, skipped } = closeIntents(chosen, specOf, 'all', exit)
+    setAttempt({ sent: chosen, skipped, sentAny: intents.length > 0 })
     if (intents.length > 0) run({ kind: 'close-all', intents })
   }
-  if (report) {
-    const refused = report.rows.filter((row) => 'error' in row && row.error.kind !== 'unknown-outcome')
-    const closed = report.rows.filter((row) => 'outcome' in row).length
-    const retry = sent.filter((position) => refused.some((row) => row.symbol === position.symbol))
+  if (attempt && (!attempt.sentAny || report)) {
+    const rows = attempt.sentAny && report ? report.rows : []
+    const refused = rows.filter((row) => 'error' in row && row.error.kind !== 'unknown-outcome')
+    const closed = rows.filter((row) => 'outcome' in row).length
+    const retry = attempt.sent.filter((position) => refused.some((row) => row.symbol === position.symbol))
     return (
       <>
         <AnchoredHead>
-          Closed {closed} of {report.rows.length} on {venue}
+          Closed {closed} of {rows.length + attempt.skipped.length} on {venue}
         </AnchoredHead>
         <ul className="px-3 pt-2.5 pb-3">
-          {report.rows.map((row) => (
+          {rows.map((row) => (
             <Row key={row.symbol} market={base(row.symbol)} below={refusal(row)}>
               <ReportLine
                 row={row}
                 venue={venue}
-                position={sent.find((held) => held.symbol === row.symbol)}
+                position={attempt.sent.find((held) => held.symbol === row.symbol)}
                 spec={specOf(row.symbol)}
               />
             </Row>
+          ))}
+          {attempt.skipped.map(({ position, reason }) => (
+            <Row key={position.symbol} market={base(position.symbol)} below={notSent(reason)} />
           ))}
         </ul>
         <div className="flex flex-col gap-2 px-3 pb-3">
@@ -200,6 +208,18 @@ function refusal(row: CloseRow) {
       <div className="flex flex-col">
         <span className="text-err">Refused</span>
         <q className="text-level1">{words}</q>
+      </div>
+    </div>
+  )
+}
+
+function notSent(reason: string) {
+  return (
+    <div className="flex flex-1 gap-1.5 text-sm">
+      <ErrorMark className="mt-0.5 size-3.5 shrink-0" />
+      <div className="flex flex-col">
+        <span className="text-warn">Not sent</span>
+        <q className="text-level1">{reason}</q>
       </div>
     </div>
   )

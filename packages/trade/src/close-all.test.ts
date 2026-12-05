@@ -53,8 +53,16 @@ describe('which positions a close-all takes', () => {
       ['buy', 500, true, { kind: 'mid' }],
       ['sell', 3000, true, { kind: 'mid' }],
     ])
-    expect(skipped.map((position) => position.symbol)).toEqual(['DOGE'])
+    expect(skipped).toEqual([{ position: positions[3], reason: 'Tape does not list this market' }])
     expect(new Set(intents.map((intent) => intent.clientId)).size).toBe(3)
+  })
+
+  it('skips a position below the market step and says why', () => {
+    // A step of 1 at three decimals is 0.001, and 0 is below it.
+    const dust = held('BTC', 'long', '0', '1')
+    const { intents, skipped } = closeIntents([dust], specOf, 'all', market)
+    expect(intents).toEqual([])
+    expect(skipped).toEqual([{ position: dust, reason: 'Minimum is 0.001' }])
   })
 })
 
