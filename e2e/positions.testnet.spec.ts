@@ -268,6 +268,44 @@ test('cancel all keeps its answer after the last order goes', async ({ page, wal
   await expect(cancel.getByRole('button', { name: 'Done' })).toBeVisible()
 })
 
+for (const [scope, asset] of [
+  ['in profit', BTC],
+  ['in loss', ETH],
+] as const)
+  test(`close all ${scope} sends only the positions ${scope}`, async ({ page, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(
+      page,
+      [position('BTC', '0.01', '80000.0', '810.0', '10.0'), position('ETH', '-0.5', '3000.0', '1505.0', '-5.0')],
+      [],
+    )
+    hyperliquid.exchange = () => replyOf('close')
+    await account.getByRole('button', { name: 'Close all 2' }).click()
+    const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+    await asking.getByRole('radio', { name: scope === 'in profit' ? 'In profit 1' : 'In loss 1' }).click()
+    await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action.orders?.[0]?.a).toBe(asset)
+  })
+
+test('cancel all on every market cancels the orders of each market', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING, order('ETH', 44, {})])
+  hyperliquid.exchange = () => replyOf('cancel')
+  await account.getByRole('radio', { name: 'Orders 2' }).click()
+  await account.getByRole('button', { name: 'Cancel all' }).click()
+  const batch = page.getByRole('dialog', { name: 'Cancel orders on Hyperliquid' })
+  await batch.getByRole('radio', { name: 'All markets 2' }).click()
+  await batch.getByRole('button', { name: 'Cancel 2 orders' }).click()
+  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+  // Hyperliquid's exchange endpoint cancels by asset index and order id.
+  expect(writes(hyperliquid.sent)[0]?.action).toEqual({
+    type: 'cancel',
+    cancels: [
+      { a: BTC, o: 41 },
+      { a: ETH, o: 44 },
+    ],
+  })
+})
+
 test('the positions table shows mark, return on margin and the legs', async ({ page, wallet: _wallet }) => {
   const { account } = await holding(page, [position('BTC', '0.01', '80000.0', '810.0', '10.0')], [TAKE_PROFIT])
   // A mark of 810 / 0.01 = 81,000, and 10 USDC on 40 of margin is 25%.
