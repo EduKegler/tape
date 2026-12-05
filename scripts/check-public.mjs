@@ -15,7 +15,6 @@ const proseAllowed = [
   /^(?:README|CLAUDE|AGENTS|PRODUCT|DESIGN|CONTRIBUTING|SECURITY)\.md$/,
   /^packages\/[^/]+\/README\.md$/,
   /^docs\/(?:deploy|history-csv)\.md$/,
-  /^docs\/internals\/(?:overview|glossary|testing|rules)\.md$/,
   /^\.github\/pull_request_template\.md$/,
   /^\.claude\/skills\//,
   /^\.impeccable\/.+\.md$/,

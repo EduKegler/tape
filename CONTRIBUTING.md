@@ -17,7 +17,7 @@ pnpm dev
 VITE_NETWORK=testnet pnpm dev
 ```
 
-The other build variables are in [docs/deploy.md](docs/deploy.md). [docs/internals/overview.md](docs/internals/overview.md) explains how the hub, the book and the trading modules work.
+The other build variables are in [docs/deploy.md](docs/deploy.md).
 
 ## Commands
 
@@ -77,7 +77,7 @@ The PR template asks what changed, why, and how you checked it. A change on scre
 
 ## Coding agents
 
-You can write code with an agent. You answer for every line you submit: read it, run it, and write the PR description yourself. A test whose expected value an agent copied from the code under test proves nothing, as [Testing](docs/internals/testing.md#expected-values) explains.
+You can write code with an agent. You answer for every line you submit: read it, run it, and write the PR description yourself. A test whose expected value an agent copied from the code under test proves nothing and guesses the same value it would.
 
 ## Comments
 
@@ -89,11 +89,11 @@ A why about our own design is a rename, an extracted function or a type instead.
 
 Most changes need no doc change. The code, its types and its tests already say what it does.
 
-- `docs/internals/` holds what no single file shows: a decision and the outside constraint behind it, a rule that spans packages, a trap that is hard to find in the source. Before you add a paragraph, ask what a maintainer would get wrong without it. If the code answers that, leave the paragraph out.
+- A doc holds only what no single file shows: a decision and the outside constraint behind it, a rule that spans packages, a trap that is hard to find in the source. Before you add a paragraph, ask what a maintainer would get wrong without it. If the code answers that, leave the paragraph out.
 - `docs/deploy.md` and `docs/history-csv.md` serve whoever runs a build or reads an export.
-- Do not list files, fields, variables or steps that the code lists already, narrate control flow, or append a PR summary. Link to the source instead of copying it. [The glossary](docs/internals/glossary.md) defines shared words, and is not a feature index.
+- Do not list files, fields, variables or steps that the code lists already, narrate control flow, or append a PR summary. Link to the source instead of copying it.
 - When a decision changes, rewrite or delete the text that described it. Do not add a second account next to the old one.
-- A new page in `docs/internals/` needs a distinct, lasting reason to exist, and its name in `scripts/check-public.mjs`.
+- A new doc needs a distinct, lasting reason to exist, and its name in `scripts/check-public.mjs`.
 - A reason only one spot needs goes in a comment there, under the rules in Comments.
 
 ## Design
@@ -102,7 +102,7 @@ Most changes need no doc change. The code, its types and its tests already say w
 
 ## Tests
 
-A test goes in the one layer that can catch its kind of mistake, the lowest one that fails on `main`. Its expected value comes from outside the code under test: a hand calculation, the venue's docs or a recording. A logic bug fix carries a test that fails on `main`, and a purely visual fix carries screenshots instead. [docs/internals/testing.md](docs/internals/testing.md) has the layers, the rules and what a new venue must prove.
+A test goes in the one layer that can catch its kind of mistake, the lowest one that fails on `main`. Its expected value comes from outside the code under test: a hand calculation, the venue's docs or a recording. A logic bug fix carries a test that fails on `main`, and a purely visual fix carries screenshots instead.
 
 ## Rules
 
