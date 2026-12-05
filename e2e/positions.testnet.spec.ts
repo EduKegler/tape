@@ -334,6 +334,17 @@ test('the positions table shows mark, return on margin and the legs', async ({ p
   )
 })
 
+test('a position with only legs placed with the order points to them in the orders', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { account } = await holding(page, [BTC_LONG], [SIZED_TAKE_PROFIT])
+  await expect(account.getByRole('button', { name: 'Add TP/SL to BTC' })).toHaveCount(0)
+  await account.getByRole('button', { name: 'View BTC take profit and stop loss orders' }).click()
+  await expect(account.getByRole('radio', { name: 'Orders 1' })).toBeChecked()
+  await expect(account.getByRole('button', { name: 'Move', exact: true })).toBeVisible()
+})
+
 test('a trailing stop row reads its activation and how far it trails', async ({ page, wallet: _wallet }) => {
   // Recorded on testnet: one trailing 800 USDC from 75,563, and one trailing 10% that waits for 90,000.
   const { frontendOpenOrders } = JSON.parse(

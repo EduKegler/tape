@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Base, VenueId } from '@tape/core/ids'
 import { isMovable, leverageOf, orderKindLabel, pnlAt, roeOf } from '@tape/trade/position'
+import { sizedLegs } from '@tape/trade/protect'
 import type {
   AccountRef,
   Capabilities,
@@ -205,6 +206,10 @@ function AccountBody({
             caps={caps}
             unit={(position) => specOf(position.symbol)?.base ?? ''}
             current={open?.kind === 'position' ? open.symbol : null}
+            viewOrders={() => {
+              setOpen(null)
+              setTab('orders')
+            }}
             manage={(position, from) => {
               const spec = specOf(position.symbol)
               const key = { kind: 'position', symbol: position.symbol, from } as const
@@ -395,6 +400,7 @@ function Positions({
   caps,
   unit,
   current,
+  viewOrders,
   manage,
 }: {
   rows: readonly Position[]
@@ -404,6 +410,7 @@ function Positions({
   caps: Capabilities | null
   unit: (p: Position) => string
   current: string | null
+  viewOrders: () => void
   manage: (p: Position, from: 'tpsl' | 'close') => Managed
 }) {
   const washing = useChangedKeys(rows, positionKey, positionSize)
@@ -439,6 +446,16 @@ function Positions({
         const tp = caps && armedLeg(orders, position.symbol, 'tp', caps)
         const sl = caps && armedLeg(orders, position.symbol, 'sl', caps)
         const text = (leg: OpenOrder | null | undefined) => (leg?.px ? price(position.symbol, leg.px) : '—')
+        const sized = sizedLegs(orders, position.symbol, 'tp') + sizedLegs(orders, position.symbol, 'sl')
+        if (!tp && !sl && sized > 0)
+          return (
+            <Button look="row" className="-ml-1.5 flex h-6 items-center gap-2 rounded-sm px-1.5" onClick={viewOrders}>
+              <MiniRuler position={position} tp={null} sl={null} />
+              <span className="text-level3">
+                View<span className="sr-only"> {position.symbol} take profit and stop loss</span> orders
+              </span>
+            </Button>
+          )
         return trigger(
           position,
           'tpsl',

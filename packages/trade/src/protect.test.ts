@@ -4,7 +4,7 @@ import type { Px, Qty } from '@tape/core/fixed'
 import { marketKey } from '@tape/core/ids'
 import type { Base } from '@tape/core/ids'
 import type { MarketSpec } from '@tape/core/market'
-import { checkProtect, exitDetail, moveLegIntent, notePrice, positionLegs, protectIntent } from './protect'
+import { checkProtect, exitDetail, moveLegIntent, notePrice, positionLegs, protectIntent, sizedLegs } from './protect'
 import { toDecimal } from './types'
 import type { OpenOrder, OrderExit, OrderRef, Position } from './types'
 
@@ -56,6 +56,15 @@ describe('the legs that stand for a position', () => {
     expect(positionLegs(orders, 'BTC', 'tp', { wholeExits: false })).toEqual(['3:2'])
     expect(positionLegs(orders, 'BTC', 'sl', { wholeExits: true })).toEqual(['3:3'])
     expect(positionLegs(orders, 'SOL', 'tp', { wholeExits: true })).toEqual([])
+  })
+})
+
+describe('the legs with a size of their own', () => {
+  it('counts the priced legs of one kind and market that close less than the whole position', () => {
+    const unpriced = { ...order('3:6', 'BTC', { kind: 'tp', whole: false }), px: null }
+    expect(sizedLegs([...orders, unpriced], 'BTC', 'tp')).toBe(1)
+    expect(sizedLegs(orders, 'BTC', 'sl')).toBe(0)
+    expect(sizedLegs(orders, 'ETH', 'tp')).toBe(0)
   })
 })
 
