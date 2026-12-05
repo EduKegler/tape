@@ -225,3 +225,50 @@ test('a withdrawal of everything keeps its slip after the account reads empty', 
   await expect(dialog).toBeHidden()
   await expect(finished).toHaveCount(0)
 })
+
+test('the withdraw dialog starts on the amount, and Escape gives the focus back to what opened it', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, dialog, amount } = await openWithdraw(page)
+  hyperliquid.account.userNonFundingLedgerUpdates = []
+  const account = panel(page, 'Account')
+  await expect(amount).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(account.getByRole('button', { name: 'Withdraw', exact: true })).toBeFocused()
+
+  await account.getByRole('button', { name: 'Withdraw', exact: true }).click()
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Withdraw 10 USDC to Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('region', { name: 'Withdrawal slip' })).toHaveAttribute(
+    'data-withdraw-stage',
+    'pending',
+  )
+  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+  const trail = account.getByRole('button', { name: /^Withdrawing 10 USDC [45]:\d\d$/ })
+  await trail.click()
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trail).toBeFocused()
+})
+
+test('while the wallet signs, Escape and a click outside keep the withdraw dialog open', async ({ page, wallet }) => {
+  const { dialog, amount } = await openWithdraw(page)
+  await amount.fill('10')
+  const release = wallet.holdSign(1)
+  await dialog.getByRole('button', { name: 'Withdraw 10 USDC to Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('Confirm in your wallet. Esc stays here until you answer it.')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(4, 4)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Waiting for your wallet…' })).toBeDisabled()
+  await expectAccessible(page)
+
+  release()
+  await expect(dialog.getByRole('region', { name: 'Withdrawal slip' })).toHaveAttribute(
+    'data-withdraw-stage',
+    'pending',
+  )
+})
