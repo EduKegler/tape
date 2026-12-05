@@ -98,3 +98,16 @@ test('clicking an ask puts its price into the ticket and keeps the side', async 
   await expect(ticket.getByRole('textbox', { name: 'Price (USDC)' })).toHaveValue('80596')
   await expect(ticket.getByRole('button', { name: 'Buy / Long', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
+
+test("a Binance book row changes nothing, and its price never reaches another venue's ticket", async ({ page }) => {
+  await openMarket(page, '/binance/BTC?interval=1m')
+  const ticket = panel(page, 'Order ticket')
+  await panel(page, 'Order book').getByRole('button', { name: /^Bid / }).first().click()
+  await expect(ticket.getByRole('textbox')).toHaveCount(0)
+  await page
+    .getByRole('navigation', { name: 'Venue' })
+    .getByRole('link', { name: /^Hyperliquid/ })
+    .click()
+  await expect(page).toHaveURL(/\/hyperliquid\/BTC/)
+  await expect(ticket.getByRole('textbox', { name: 'Price (USDC)' })).toHaveValue('')
+})
