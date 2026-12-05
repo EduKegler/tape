@@ -249,7 +249,12 @@ function ReportLine({
   if (outcome.kind !== 'placed') return <span className="flex-1 text-sm text-level2">{outcome.detail}</span>
   const fill = outcome.fill
   if (!fill || !spec) {
-    const word = outcome.status === 'resting' ? `Resting on ${venue}` : 'Sent'
+    const word =
+      outcome.status === 'resting'
+        ? `Resting on ${venue}`
+        : outcome.status === 'accepted'
+          ? `Accepted by ${venue}`
+          : 'Sent'
     return <span className="flex-1 text-sm text-level2">{word}</span>
   }
   const realized = position
