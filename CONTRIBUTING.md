@@ -106,6 +106,8 @@ A test goes in the one layer that can catch its kind of mistake, the lowest one 
 
 Component tests (`src/**/*.test.tsx`, Vitest in Chromium) are for stateful UI wiring that a Node test cannot reach: validation wired to a field, a keyboard handler, a phase or state machine. They render one component with `renderWithApp` from `src/test/render.tsx`, which gives it a query client and a hub that answers with the frames the test hands it, drive it by role and accessible name, and never test copy text or static markup. The rule above still holds: one layer, the lowest that fails on `main`, so logic that can move to a `.ts` module gets a Node test instead, and a journey across the app stays in `e2e/`.
 
+An e2e spec named `*.testnet.spec.ts` or `*.mainnet.spec.ts` runs on that network's build, any other spec runs on mainnet, and a test whose result depends on the network lives in a spec with no network in its name and takes the `@each-network` tag to run on both.
+
 ## Rules
 
 A rule is a check wherever a check can tell the mistake apart, and its failure message states it. The rest are on this page and checked in review.
