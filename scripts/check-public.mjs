@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { readFundedKey } from '../.claude/skills/verify-tape/scripts/funded-key.mjs'
 
 const root = new URL('..', import.meta.url).pathname
 const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
@@ -25,6 +27,29 @@ const problems = files.filter((file) =>
     ? !proseAllowed.some((allowed) => allowed.test(file))
     : file.startsWith('docs/') && !docsAllowed.test(file),
 )
+
+const fundedKey = (() => {
+  try {
+    return readFundedKey({ network: 'testnet', watch: false }).slice(2)
+  } catch {
+    return null
+  }
+})()
+const leaks = fundedKey
+  ? files.filter((file) => {
+      try {
+        return readFileSync(new URL(file, new URL('..', import.meta.url)), 'latin1')
+          .toLowerCase()
+          .includes(fundedKey)
+      } catch {
+        return false
+      }
+    })
+  : []
+if (leaks.length > 0) {
+  console.error(leaks.map((file) => `${file}: holds the funded testnet key, VERIFY_TAPE_KEY`).join('\n'))
+  process.exit(1)
+}
 
 if (problems.length > 0) {
   console.error(problems.map((file) => `${file}: this repo is public`).join('\n'))
