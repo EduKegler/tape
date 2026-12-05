@@ -88,7 +88,9 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
           <Addresses
             typed={{ wallet: search.address ?? '', dydx: search.dydx ?? '' }}
             fallback={{ wallet: connected?.toLowerCase() ?? null, dydx: derived }}
-            onSubmit={(next) => set({ address: next.wallet || undefined, dydx: next.dydx || undefined })}
+            onSubmit={(next) =>
+              set({ address: next.wallet || undefined, dydx: next.dydx || undefined, market: undefined })
+            }
           />
           <ul className="flex flex-col" aria-label="Venues">
             {HISTORY_VENUES.map((venue, index) => (
@@ -283,6 +285,7 @@ function Filters({
   now: number
   set: (patch: Partial<HistorySearch>) => void
 }) {
+  const options = search.market && !markets.includes(search.market) ? [...markets, search.market].sort() : markets
   return (
     <div className="flex min-h-13.5 shrink-0 flex-wrap items-center gap-5 border-b border-rule px-3 py-1.5 text-sm">
       <Segmented
@@ -310,7 +313,7 @@ function Filters({
         <span className="sr-only">Market</span>
         <Select size="filter" value={search.market ?? ''} onChange={(value) => set({ market: value || undefined })}>
           <option value="">All markets</option>
-          {markets.map((market) => (
+          {options.map((market) => (
             <option key={market} value={market}>
               {market}
             </option>

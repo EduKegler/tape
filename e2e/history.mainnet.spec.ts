@@ -183,3 +183,17 @@ test('with no address to read, the page asks for one instead of calling the peri
   await expect(rows(page).getByText('Connect a wallet or paste an address.')).toBeVisible()
   await expect(page.getByText(/in this period/)).toHaveCount(0)
 })
+
+test('a market the list does not hold stays shown as the filter', async ({ page }) => {
+  await openHistory(page, { period: '&market=NOPE' })
+  await expect(rows(page).getByRole('combobox', { name: 'Market' })).toHaveValue('NOPE')
+})
+
+test('a new address clears the market filter', async ({ page }) => {
+  await openHistory(page, { period: '&venue=dydx&market=ETH-USD' })
+  await expect(rowCount(page)).toHaveAttribute('aria-rowcount', '71')
+  await page.getByRole('textbox', { name: 'dYdX address' }).fill(HISTORY.dydx.address)
+  await page.getByRole('button', { name: 'Read history' }).click()
+  await expect(page).not.toHaveURL(/market=/)
+  await expect(rows(page).getByRole('combobox', { name: 'Market' })).toHaveValue('')
+})
