@@ -1,3 +1,4 @@
+import type { HubStats } from '#/core/protocol'
 import type { FrameStatus } from '#/core/topics'
 
 type DataState = 'live' | 'stale' | 'empty' | 'error'
@@ -65,4 +66,8 @@ export function readState({
   if (readAt === null) return { data: 'empty', connection: 'connected', text: reading ? 'Loading…' : null }
   if (reading) return { data: 'stale', connection: 'connected', text: `Reading… · ${ageText(now - readAt)}` }
   return { data: 'live', connection: 'connected', text: `Read ${new Date(readAt).toISOString().slice(11, 19)} UTC` }
+}
+
+export function hubOffline(stats: Pick<HubStats, 'sockets' | 'wantedVenues'> | null): boolean {
+  return stats !== null && stats.wantedVenues > 0 && stats.sockets === 0
 }

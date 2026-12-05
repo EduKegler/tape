@@ -57,6 +57,10 @@ test('a market the venue does not list says Tape does not show it', async ({ pag
   await expect(page.getByRole('heading', { name: 'Tape does not show NOTAMARKET on Hyperliquid' })).toBeVisible()
   await expect(page.getByText('Hyperliquid does not list it, or Tape leaves it out.')).toBeVisible()
   await expect(panel(page, 'Order book')).toHaveCount(0)
+  const footer = page.getByRole('contentinfo')
+  await expect(footer.getByText('Sockets 0', { exact: true })).toBeVisible()
+  await expect(footer.getByText(/Tape has no server in between\.$/)).toBeVisible()
+  await expect(footer.getByText(/^Offline\./)).toHaveCount(0)
   await expectAccessible(page)
 })
 

@@ -17,6 +17,7 @@ export interface HubStats {
   readonly tabs: number
   readonly sockets: number
   readonly streams: number
+  readonly wantedVenues: number
   readonly messagesPerSecond: number
   readonly framesPerSecond: number
 }
