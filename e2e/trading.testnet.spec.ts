@@ -998,3 +998,25 @@ test('a failed account read says what it could not read, never what it sent, and
   await expect(account.getByText('No account on this venue yet. Deposit to start.')).toBeVisible()
   await expect(account.getByRole('alert')).toHaveCount(0)
 })
+
+const noStepsAnswer = (route: Route) =>
+  (route.request().postDataJSON() as { type: string }).type === 'extraAgents'
+    ? route.abort('timedout')
+    : route.fallback()
+
+test('setup steps that cannot be read say so, and Retry reads them again', async ({ page, wallet: _wallet }) => {
+  await fakeHyperliquid(page, 'testnet')
+  await page.route('https://api.hyperliquid-testnet.xyz/info', noStepsAnswer)
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const ticket = panel(page, 'Order ticket')
+  await connectWallet(page, ticket.getByRole('button', { name: 'Connect wallet' }))
+  await expect(ticket.getByRole('alert')).toHaveText('Could not read the setup steps. The venue did not answer. Retry')
+  await expect(ticket.getByText('Checking the venue…')).toHaveCount(0)
+  await expect(ticket.getByRole('button', { name: 'Enable trading' })).toBeDisabled()
+  await expectAccessible(page)
+  await page.unroute('https://api.hyperliquid-testnet.xyz/info', noStepsAnswer)
+  await ticket.getByRole('button', { name: 'Retry' }).click()
+  await expect(ticket.getByText('Approve a trading key')).toBeVisible()
+  await expect(ticket.getByRole('button', { name: 'Enable trading' })).toBeEnabled()
+  await expect(ticket.getByRole('alert')).toHaveCount(0)
+})
