@@ -104,6 +104,8 @@ Most changes need no doc change. The code, its types and its tests already say w
 
 A test goes in the one layer that can catch its kind of mistake, the lowest one that fails on `main`. Its expected value comes from outside the code under test: a hand calculation, the venue's docs or a recording. A logic bug fix carries a test that fails on `main`, and a purely visual fix carries screenshots instead.
 
+Component tests (`src/**/*.test.tsx`, Vitest in Chromium) are for stateful UI wiring that a Node test cannot reach: validation wired to a field, a keyboard handler, a phase or state machine. They render one component with `renderWithApp` from `src/test/render.tsx`, which gives it a query client and a hub that answers with the frames the test hands it, drive it by role and accessible name, and never test copy text or static markup. The rule above still holds: one layer, the lowest that fails on `main`, so logic that can move to a `.ts` module gets a Node test instead, and a journey across the app stays in `e2e/`.
+
 ## Rules
 
 A rule is a check wherever a check can tell the mistake apart, and its failure message states it. The rest are on this page and checked in review.

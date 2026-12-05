@@ -23,3 +23,4 @@ e2e/results
 .impeccable/*
 !.impeccable/surfaces/
 !.impeccable/design.json
+.vitest

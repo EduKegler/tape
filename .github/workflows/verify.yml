@@ -30,6 +30,9 @@ jobs:
       - name: the markdown checks of pnpm verify
         if: steps.changes.outputs.kind == 'docs'
         run: pnpm verify --docs
+      - name: the Chromium the component tests run in
+        if: steps.changes.outputs.kind != 'docs'
+        run: pnpm exec playwright install --with-deps chromium
       - name: pnpm verify
         if: steps.changes.outputs.kind != 'docs'
         run: pnpm verify

@@ -7,7 +7,7 @@ import { topicKey } from '#/core/topics'
 import type { FrameOf, Topic } from '#/core/topics'
 import type { HubClient } from './registry'
 
-const HubContext = createContext<HubClient | null>(null)
+export const HubContext = createContext<HubClient | null>(null)
 const NOTHING = createStore<null>(null)
 
 let connection: Promise<HubClient> | undefined
