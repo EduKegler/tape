@@ -80,6 +80,7 @@ async function holding(page: Page, network: Network, positions: readonly unknown
   const ticket = panel(page, 'Order ticket')
   await connectWallet(page, ticket.getByRole('button', { name: 'Connect wallet' }))
   await ticket.getByRole('button', { name: 'Enable trading' }).click()
+  await expect(ticket.getByRole('button', { name: 'Enable trading' })).toHaveCount(0)
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
   const account = panel(page, 'Account')
   await expect(account.getByRole('button', { name: 'Close', exact: true }).first()).toBeVisible()
