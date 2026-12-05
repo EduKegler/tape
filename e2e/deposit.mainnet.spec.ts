@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { fakeChains } from './chain'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid } from './hyperliquid'
+import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
 
 /** Circle's USDC on Base, from Circle's contract addresses page. */
@@ -75,6 +77,49 @@ test('a CCTP deposit the fee can swallow is stopped', async ({ page, wallet }) =
     'The fee can reach 0.25003 USDC, which leaves nothing to credit.',
   )
   await expect(dialog.getByRole('button', { name: 'Deposit 0.25 USDC from Base' })).toBeDisabled()
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a CCTP deposit Circle has not forwarded after half an hour says to check manually', async ({ page, wallet }) => {
+  const hash = `0x${'ab'.repeat(32)}`
+  const sentHalfAnHourAgo = {
+    chainId: BASE,
+    amount: '10000000',
+    fee: { expected: '200100', max: '250120' },
+    hash,
+    sentAt: RECORDED_AT - 31 * 60_000,
+    gasPaid: '1',
+    outcome: null,
+  }
+  await page.addInitScript(
+    ([key, value]) => localStorage.setItem(key!, value!),
+    [`tape:trade:v1:hyperliquid:mainnet:${ACCOUNTS.alice.toLowerCase()}:deposits`, JSON.stringify([sentHalfAnHourAgo])],
+  )
+  // Circle's recorded reply for a burn it has not attested yet. Base is CCTP domain 6.
+  const unattested = (
+    JSON.parse(
+      readFileSync(new URL('../packages/trade/src/__fixtures__/cctp.hypercore.json', import.meta.url), 'utf8'),
+    ) as { iris: { unattested: { body: unknown } } }
+  ).iris.unattested.body
+  await page.route(
+    (url) => url.href === `https://iris-api.circle.com/v2/messages/6?transactionHash=${hash}`,
+    (route) => route.fulfill({ json: unattested, headers: { 'access-control-allow-origin': '*' } }),
+  )
+  const { dialog, chains } = await openCctpDeposit(page)
+  const row = dialog.getByRole('region', { name: 'Recent deposits' }).getByRole('button')
+  await expect(row).toHaveText(/^10 USDC · Base · [\d:]{8}Check manually$/)
+  await row.click()
+
+  const slip = dialog.getByRole('region', { name: 'Deposit slip' })
+  await expect(slip.getByRole('alert')).toHaveText(
+    `Check manually. Circle has not completed the forward after 30 minOpen the Circle message, or give support the source transaction hash:${hash}`,
+  )
+  await expect(slip.getByRole('link', { name: 'Circle message' })).toHaveAttribute(
+    'href',
+    `https://iris-api.circle.com/v2/messages/6?transactionHash=${hash}`,
+  )
+  await expectAccessible(page)
   expect(wallet.askedFor('send')).toEqual([])
   expect(chains.unanswered()).toEqual([])
 })
