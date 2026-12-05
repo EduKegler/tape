@@ -168,6 +168,18 @@ test('a book row from a stale book warns under the price without blocking', asyn
   await expect(price).toHaveAccessibleDescription('')
 })
 
+test('a trade row from a stale book warns under the price without blocking', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const price = ticketOf(page).getByRole('textbox', { name: 'Price (USDC)' })
+  await replay(page, { drop: 'hyperliquid' })
+  await expect(panel(page, 'Order book').getByText(/^Reconnecting · \d+ s old$/)).toBeVisible()
+  await page.clock.fastForward(20_000)
+  await panel(page, 'Trades').getByRole('button').first().click()
+  await expect(price).not.toHaveValue('')
+  await expect(price).toHaveAccessibleDescription(/^Book 2\d s old\. Check the market\.$/)
+  await expect(price).toHaveAttribute('aria-invalid', 'false')
+})
+
 test('a book row from a market opened after its venue dropped warns under the price', async ({ page }) => {
   await openMarket(page, '/binance/BTC?interval=1m')
   await expect(panel(page, 'Venues').getByRole('row', { name: /^Hyperliquid .*\d/ })).toBeVisible()
