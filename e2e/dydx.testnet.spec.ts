@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
 import { fakeDydx } from './dydx'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 
@@ -132,4 +134,80 @@ test('a dYdX reduce-only limit that rests shows why on the time in force field',
   await tif.selectOption({ label: 'Immediate or cancel' })
   await expect(tif).toHaveAccessibleDescription('')
   await expect(tif).not.toHaveAttribute('aria-invalid')
+})
+
+async function holdingOnDydx(page: Page, held: Parameters<typeof fakeDydx>[3]) {
+  await fakeDydx(page, 'testnet', HOLDING, held)
+  await openMarket(page, '/dydx/BTC?interval=1m')
+  const ticket = panel(page, 'Order ticket')
+  await connectWallet(page, ticket.getByRole('button', { name: 'Connect wallet' }))
+  await ticket.getByRole('button', { name: 'Enable trading' }).click()
+  const account = panel(page, 'Account')
+  await expect(account.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
+  return account
+}
+
+/** A long-term buy limit resting on BTC-USD, in the shape of the indexer's `/orders`. */
+const RESTING = {
+  id: 'a',
+  clientId: '11',
+  clobPairId: '0',
+  ticker: 'BTC-USD',
+  side: 'BUY',
+  size: '0.002',
+  price: '70000',
+  type: 'LIMIT',
+  reduceOnly: false,
+  orderFlags: '64',
+}
+
+test('a dYdX resting order lists with Move and Cancel, and Move says dYdX cancels and places it again', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const account = await holdingOnDydx(page, { orders: [RESTING] })
+  await account.getByRole('radio', { name: 'Orders 1' }).click()
+  const row = account.getByRole('row').filter({ hasText: '70,000' })
+  await expect(row.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible()
+  const move = row.getByRole('button', { name: 'Move', exact: true })
+  await move.click()
+  const movePanel = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+  await expect(movePanel.getByText('dYdX cancels it and places it again')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(movePanel).toHaveCount(0)
+  await expect(move).toBeFocused()
+})
+
+test.describe('fills', () => {
+  test.use({ timezoneId: 'UTC' })
+
+  test('the dYdX Fills tab lists the account recent fills', async ({ page, wallet: _wallet }) => {
+    // The dYdX indexer's /fills answer recorded for the history page.
+    const recorded = JSON.parse(
+      readFileSync(new URL('../packages/trade/src/__fixtures__/history.dydx.json', import.meta.url), 'utf8'),
+    ) as { exchanges: { url: string; response: { fills?: unknown[] } }[] }
+    const fills = recorded.exchanges.find((exchange) => exchange.url.includes('/fills?'))!.response.fills!
+    const account = await holdingOnDydx(page, { fills: fills.slice(0, 2) })
+    await account.getByRole('radio', { name: 'Fills' }).click()
+    const rows = account.getByRole('row').filter({ has: page.getByRole('cell') })
+    // createdAt 2026-02-09T05:22:12.871Z and 2026-02-09T05:22:54.392Z, read in UTC.
+    await expect(rows.nth(0).getByRole('cell')).toHaveText(['BTC-USD', 'Buy', '70818', '0.0106', '0', '05:22:12'])
+    await expect(rows.nth(1).getByRole('cell')).toHaveText([
+      'ETH-USD',
+      'Sell',
+      '2085.6',
+      '0.245',
+      '0.255486',
+      '05:22:54',
+    ])
+    await expect(rows).toHaveCount(2)
+  })
+
+  test('the dYdX Fills tab says when there are no fills', async ({ page, wallet: _wallet }) => {
+    const account = await holdingOnDydx(page, {})
+    await account.getByRole('radio', { name: 'Fills' }).click()
+    await expect(account.getByText('No fills yet.')).toBeVisible()
+    await settled(page)
+    await expectAccessible(page)
+  })
 })

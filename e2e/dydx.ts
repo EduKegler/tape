@@ -14,9 +14,14 @@ const CORS = { 'access-control-allow-origin': '*' }
 
 /**
  * Answers the indexer as for an address it has never seen, or, given `subaccount`, as for one holding it
- * with no open orders and no fills, in the shapes of the dYdX indexer API docs.
+ * with `held.orders` open and `held.fills` recent (none by default), in the shapes of the dYdX indexer API docs.
  */
-export async function fakeDydx(page: Page, network: Network, subaccount?: Record<string, unknown>) {
+export async function fakeDydx(
+  page: Page,
+  network: Network,
+  subaccount?: Record<string, unknown>,
+  held: { orders?: readonly unknown[]; fills?: readonly unknown[] } = {},
+) {
   const asked: string[] = []
   await page.route(`${INDEXER[network]}/addresses/**`, (route) => {
     asked.push(new URL(route.request().url()).pathname)
@@ -25,8 +30,12 @@ export async function fakeDydx(page: Page, network: Network, subaccount?: Record
       : route.fulfill({ status: UNSEEN.status, json: UNSEEN.response, headers: CORS })
   })
   if (subaccount) {
-    await page.route(`${INDEXER[network]}/orders?**`, (route) => route.fulfill({ json: [], headers: CORS }))
-    await page.route(`${INDEXER[network]}/fills?**`, (route) => route.fulfill({ json: { fills: [] }, headers: CORS }))
+    await page.route(`${INDEXER[network]}/orders?**`, (route) =>
+      route.fulfill({ json: held.orders ?? [], headers: CORS }),
+    )
+    await page.route(`${INDEXER[network]}/fills?**`, (route) =>
+      route.fulfill({ json: { fills: held.fills ?? [] }, headers: CORS }),
+    )
   }
   return { asked }
 }
