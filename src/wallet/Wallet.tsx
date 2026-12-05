@@ -34,12 +34,17 @@ export function WalletButton() {
             <Select
               size="md"
               id="chain"
-              value={chainId}
+              value={chainId !== undefined && isChainId(chainId) ? chainId : ''}
               onChange={(value) => {
                 const id = Number(value)
                 if (isChainId(id)) switchChain({ chainId: id })
               }}
             >
+              {(chainId === undefined || !isChainId(chainId)) && (
+                <option value="" disabled>
+                  Other network
+                </option>
+              )}
               {chains.map((chain) => (
                 <option key={chain.id} value={chain.id}>
                   {chain.name}
