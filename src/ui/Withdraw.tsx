@@ -22,9 +22,11 @@ const countdown = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export function WithdrawButton({ account, available }: { account: AccountRef; available: Decimal }) {
+export function WithdrawButton({ account, available }: { account: AccountRef; available: Decimal | null }) {
   const venue = withdrawVenue(account)
-  return venue ? <Withdraw account={account} venue={venue} available={usdcFloor(available)} /> : null
+  return venue ? (
+    <Withdraw account={account} venue={venue} available={available === null ? null : usdcFloor(available)} />
+  ) : null
 }
 
 type Send = ReturnType<typeof useWithdraw>
@@ -38,16 +40,27 @@ interface SlipState {
   readonly progress: WithdrawProgress | null
 }
 
-function Withdraw({ account, venue, available }: { account: AccountRef; venue: WithdrawVenue; available: bigint }) {
+function Withdraw({
+  account,
+  venue,
+  available,
+}: {
+  account: AccountRef
+  venue: WithdrawVenue
+  available: bigint | null
+}) {
+  const known = available ?? 0n
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  const [before, setBefore] = useState(available)
+  const [before, setBefore] = useState(known)
   const withdraw = useWithdraw(account)
   const progress = useWithdrawProgress(account, withdraw.sent)
   const amountRef = useRef<HTMLInputElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const trailRef = useRef<HTMLButtonElement>(null)
   const finalized = progress?.stage === 'finalized'
   const startOver = () => {
-    withdraw.reset()
+    withdraw.forget()
     setText('')
   }
   const close = () => {
@@ -55,17 +68,17 @@ function Withdraw({ account, venue, available }: { account: AccountRef; venue: W
     if (finalized) startOver()
   }
   const send = (amount: bigint) => {
-    setBefore(available)
-    withdraw.send(amount)
+    setBefore(known)
+    withdraw.send(amount, known)
   }
   const draft = parseUsdc(text)
   const slip: SlipState = {
     amount: withdraw.sent
       ? withdraw.sent.amount
-      : draft && withdrawIssues(venue, draft, available).length === 0
+      : draft && withdrawIssues(venue, draft, known).length === 0
         ? draft
         : null,
-    before: withdraw.sent || withdraw.pending ? before : available,
+    before: withdraw.sent ? withdraw.sent.before : withdraw.pending ? before : known,
     pending: withdraw.pending,
     error: withdraw.error,
     sent: withdraw.sent,
@@ -74,17 +87,20 @@ function Withdraw({ account, venue, available }: { account: AccountRef; venue: W
   return (
     <>
       {withdraw.sent && !open && (
-        <Trail venue={venue} sent={withdraw.sent} progress={progress} onOpen={() => setOpen(true)} />
+        <Trail ref={trailRef} venue={venue} sent={withdraw.sent} progress={progress} onOpen={() => setOpen(true)} />
       )}
-      <Button look="secondary" size="sm" onClick={() => setOpen(true)}>
-        Withdraw
-      </Button>
+      {available !== null && (
+        <Button ref={buttonRef} look="secondary" size="sm" onClick={() => setOpen(true)}>
+          Withdraw
+        </Button>
+      )}
       <Dialog
         open={open}
         onClose={close}
         title={`Withdraw USDC from ${venue.source}`}
         width={withdraw.sent ? 'slip' : 'split'}
         initialFocus={amountRef}
+        finalFocus={() => trailRef.current ?? buttonRef.current}
         lockReason={withdraw.pending ? 'Confirm in your wallet. Esc stays here until you answer it.' : null}
       >
         {withdraw.sent ? (
@@ -101,7 +117,7 @@ function Withdraw({ account, venue, available }: { account: AccountRef; venue: W
               <Button look="secondary-raised" size="lg" className="flex-1" onClick={close}>
                 Close
               </Button>
-              {finalized && (
+              {finalized && available !== null && (
                 <Button look="primary" size="lg" className="flex-1" onClick={startOver}>
                   New withdrawal
                 </Button>
@@ -113,7 +129,7 @@ function Withdraw({ account, venue, available }: { account: AccountRef; venue: W
             <WithdrawForm
               account={account}
               venue={venue}
-              available={available}
+              available={known}
               text={text}
               setText={setText}
               withdraw={withdraw}
@@ -390,11 +406,13 @@ function sendErrorText(error: TradeError, venue: WithdrawVenue): string {
 }
 
 function Trail({
+  ref,
   venue,
   sent,
   progress,
   onOpen,
 }: {
+  ref: RefObject<HTMLButtonElement | null>
   venue: WithdrawVenue
   sent: SentWithdrawal
   progress: WithdrawProgress | null
@@ -405,6 +423,7 @@ function Trail({
   const left = sent.nonce + venue.eta * 1000 - now
   return (
     <Button
+      ref={ref}
       look="secondary"
       size="sm"
       onClick={onOpen}

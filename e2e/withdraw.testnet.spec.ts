@@ -147,3 +147,81 @@ test('a withdrawal with no answer sends again only when the trader asks', async 
   )
   expect(withdrawals(hyperliquid.sent).map((body) => body.action.amount)).toEqual(['10', '12'])
 })
+
+test('a sent withdrawal keeps its slip through a reload and a trip to another venue', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, dialog, amount } = await openWithdraw(page)
+  hyperliquid.account.userNonFundingLedgerUpdates = []
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Withdraw 10 USDC to Arbitrum Sepolia' }).click()
+  const slip = dialog.getByRole('region', { name: 'Withdrawal slip' })
+  await expect(slip).toHaveAttribute('data-withdraw-stage', 'pending')
+  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+
+  const trail = panel(page, 'Account').getByRole('button', { name: /^Withdrawing 10 USDC [45]:\d\d$/ })
+  await page.reload()
+  await expect(trail).toBeVisible()
+
+  const venues = page.getByRole('navigation', { name: 'Venue' })
+  await venues.getByRole('link', { name: 'Binance' }).click()
+  await expect(panel(page, 'Account').getByText('Binance is read only in Tape.')).toBeVisible()
+  await venues.getByRole('link', { name: 'Hyperliquid' }).click()
+  await expect(trail).toBeVisible()
+
+  await trail.click()
+  await expect(slip.getByRole('definition')).toHaveText([
+    'Hyperliquid perps',
+    'Hyperliquid bridge',
+    '0xf39f…2266 on Arbitrum Sepolia',
+    '10',
+    '−1',
+    '9 USDC',
+    '50',
+    '40',
+    'About 5 min',
+  ])
+  expect(withdrawals(hyperliquid.sent)).toHaveLength(1)
+})
+
+test('a withdrawal of everything keeps its slip after the account reads empty', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, dialog } = await openWithdraw(page)
+  hyperliquid.account.userNonFundingLedgerUpdates = []
+  await dialog.getByRole('button', { name: 'Max 50' }).click()
+  await dialog.getByRole('button', { name: 'Withdraw 50 USDC to Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('region', { name: 'Withdrawal slip' })).toHaveAttribute(
+    'data-withdraw-stage',
+    'pending',
+  )
+  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+  const [sent] = withdrawals(hyperliquid.sent) as [ExchangeBody]
+
+  const emptied = { accountValue: '0.0', totalNtlPos: '0.0', totalRawUsd: '0.0', totalMarginUsed: '0.0' }
+  hyperliquid.account.clearinghouseState = {
+    marginSummary: emptied,
+    crossMarginSummary: emptied,
+    crossMaintenanceMarginUsed: '0.0',
+    withdrawable: '0.0',
+    assetPositions: [],
+    time: 0,
+  }
+  await page.clock.fastForward(10_000)
+  const account = panel(page, 'Account')
+  await expect(account.getByText('No account on this venue yet. Deposit to start.')).toBeVisible()
+  await expect(account.getByRole('button', { name: /^Withdrawing 50 USDC [45]:\d\d$/ })).toBeVisible()
+
+  hyperliquid.account.userNonFundingLedgerUpdates = [
+    {
+      time: sent.nonce + 240_000,
+      hash: '0x43968ea34cebe624c1ec093f57a8743182afc51d87367e518a9393e68b9e3244',
+      delta: { type: 'withdraw', usdc: '49.0', nonce: sent.nonce * 1000, fee: '1.0' },
+    },
+  ]
+  await page.clock.fastForward(15_000)
+  const finished = account.getByRole('button', { name: 'Sent 49 USDC' })
+  await finished.click()
+  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(dialog).toBeHidden()
+  await expect(finished).toHaveCount(0)
+})
