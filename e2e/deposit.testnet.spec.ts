@@ -327,6 +327,35 @@ test('a deposit the chain reverts says so, and that the USDC stayed', async ({ p
   await expect(dialog.getByRole('region', { name: 'Deposits' }).getByRole('button')).toHaveText(
     /^10 USDC · Arbitrum Sepolia · [\d:]{8}Reverted$/,
   )
+
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  const account = panel(page, 'Account')
+  await expect(account.getByRole('button', { name: 'Deposit', exact: true })).toBeVisible()
+  await expect(account.getByRole('button', { name: 'Deposit of 10 USDC reverted' })).toHaveCount(0)
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a reverted deposit not yet seen waits beside Deposit until its receipt is opened', async ({ page, wallet }) => {
+  await seedDeposits(page, [stored({ gasPaid: '1', outcome: { stage: 'reverted' }, seen: false })])
+  const { dialog, chains } = await openDeposit(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  const account = panel(page, 'Account')
+  const trail = account.getByRole('button', { name: 'Deposit of 10 USDC reverted' })
+  await trail.click()
+
+  await expect(dialog.getByRole('region', { name: 'Deposit slip' }).getByRole('alert')).toHaveText(
+    'Reverted on Arbitrum Sepolia. The USDC stayed in the wallet.The gas was spent.',
+  )
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(trail).toHaveCount(0)
+
+  await page.reload()
+  await expect(account.getByRole('button', { name: 'Deposit', exact: true })).toBeVisible()
+  await expect(trail).toHaveCount(0)
+  expect(wallet.askedFor('send')).toEqual([])
   expect(chains.unanswered()).toEqual([])
 })
 
