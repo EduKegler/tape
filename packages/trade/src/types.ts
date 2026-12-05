@@ -138,7 +138,14 @@ export type Command =
 export type ExitEdit =
   | { readonly kind: 'keep' }
   | { readonly kind: 'remove'; readonly legs: readonly OrderRef[] }
-  | { readonly kind: 'set'; readonly px: Px; readonly clientId: ClientOrderId; readonly legs: readonly OrderRef[] }
+  | {
+      readonly kind: 'set'
+      readonly px: Px
+      readonly clientId: ClientOrderId
+      readonly legs: readonly OrderRef[]
+      /** The size of the one leg a move keeps; absent for an exit that closes the whole position. */
+      readonly size?: Qty
+    }
 
 /** A take profit and a stop loss that close the whole position at market once the trigger trades. */
 export interface ProtectIntent {

@@ -17,6 +17,7 @@ import type {
   AccountView,
   Command,
   CommandOutcome,
+  ExitEdit,
   HistoryRequest,
   OpenOrder,
   OrderExit,
@@ -403,12 +404,43 @@ async function cancel(ctx: VenueContext, ref: OrderRef): Promise<void> {
 
 const LEG_TYPES = { tp: 'TAKE_PROFIT', sl: 'STOP_LOSS' } as const
 
+/** A leg of a TP_SL root moves by an edit of that root, as Orderly's SDK (useOrderStream.ts) edits a leg. */
+async function moveLeg(
+  ctx: VenueContext,
+  intent: ProtectIntent,
+  kind: 'tp' | 'sl',
+  edit: Extract<ExitEdit, { kind: 'set' }>,
+): Promise<CommandOutcome> {
+  const [ref] = edit.legs
+  const [, legId, rootId] = ref?.split(':') ?? []
+  if (!legId || !rootId || legId === rootId)
+    fail({ kind: 'unsupported', detail: 'Tape moves only take profit and stop loss legs on Orderly' })
+  const { spec } = await networkRules(ctx, intent.spec.venueSymbol)
+  const px = wireDecimal(edit.px, intent.spec.scale.px)
+  const issue = checkPrice(spec, px)
+  if (issue) fail({ kind: 'invalid-order', detail: `${capitalized(EXIT_NAMES[kind])} ${px}: ${issue} on this network` })
+  await signed(
+    ctx,
+    'PUT',
+    '/v1/algo/order',
+    SOME_DATA,
+    algoEditBody(rootId, [{ order_id: raw(legId), trigger_price: raw(px) }]),
+    classifyOrder,
+  )
+  return { kind: 'done', detail: exitDetail([`${EXIT_NAMES[kind]} at ${notePrice(edit.px, intent.spec.scale)}`]) }
+}
+
 /**
  * Orderly holds one positional TP/SL per symbol and side, and its SDK refuses to add a missing leg to
  * one, so a leg it lacks means canceling the root and creating it again with both.
  */
 async function protect(ctx: VenueContext, intent: ProtectIntent): Promise<CommandOutcome> {
   const symbol = intent.spec.venueSymbol
+  const sized = (['tp', 'sl'] as const).flatMap((kind) => {
+    const edit = kind === 'tp' ? intent.takeProfit : intent.stopLoss
+    return edit.kind === 'set' && edit.size !== undefined ? [{ kind, edit }] : []
+  })[0]
+  if (sized) return moveLeg(ctx, intent, sized.kind, sized.edit)
   const closing = intent.position === 'long' ? 'SELL' : 'BUY'
   const [{ spec }, algo] = await Promise.all([networkRules(ctx, symbol), algoOrders(ctx)])
   const root = algo.rows.find(

@@ -608,6 +608,36 @@ describe('hyperliquid position take profit and stop loss', () => {
     ])
   })
 
+  // modifyTrigger moved recorded leg 64334765660 to 132047 at 0.00026 with batchModify. The bound is 132047 less
+  // 10%, 118842.3, up to the integer 118843 for a sell, where the recorder rounded down to 118842.
+  it('moves a leg with a size of its own at that size, not the position size', async () => {
+    const edit: ExitEdit = {
+      kind: 'set',
+      px: px('132047'),
+      clientId: newClientId(),
+      legs: ['3:64334765660' as OrderRef],
+      size: 26 as Qty,
+    }
+    const { ctx, posts } = venue(replied('modifyTrigger'))
+    const command: Command = {
+      kind: 'protect',
+      intent: { spec: btc, position: 'long', size: 52 as Qty, takeProfit: edit, stopLoss: { kind: 'keep' } },
+    }
+    expect(await hyperliquid.execute(ctx, command)).toEqual({ kind: 'done', detail: 'Take profit at 132,047' })
+    const recordedModify = (actionOf('modifyTrigger').modifies as { oid: number; order: Record<string, unknown> }[])[0]!
+    expect(posts().map((post) => post.body.action)).toEqual([
+      {
+        type: 'batchModify',
+        modifies: [
+          {
+            oid: 64334765660,
+            order: withCloids([{ ...recordedModify.order, p: '118843', s: '0.00026' }], [edit])[0],
+          },
+        ],
+      },
+    ])
+  })
+
   // cancelTpsl canceled recorded leg 64334763008.
   it('removes a leg with a cancel, after the other leg is set, and cancels extra legs of a kind', async () => {
     const replies = [recorded('modifyWhole'), recorded('cancelTpsl')]

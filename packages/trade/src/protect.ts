@@ -57,6 +57,29 @@ export function protectIntent(
   }
 }
 
+/** Moves one resting take profit or stop loss to `px` at its own size, and leaves every other leg as it is. */
+export function moveLegIntent(
+  spec: MarketSpec,
+  position: Position,
+  leg: Pick<OpenOrder, 'ref' | 'size'> & { readonly exit: OrderExit },
+  px: Px,
+): ProtectIntent {
+  const edit: ExitEdit = {
+    kind: 'set',
+    px,
+    clientId: newClientId(),
+    legs: [leg.ref],
+    ...(leg.exit.whole ? {} : { size: parseQty(leg.size, spec.scale) }),
+  }
+  return {
+    spec,
+    position: position.side,
+    size: parseQty(position.size, spec.scale),
+    takeProfit: leg.exit.kind === 'tp' ? edit : { kind: 'keep' },
+    stopLoss: leg.exit.kind === 'sl' ? edit : { kind: 'keep' },
+  }
+}
+
 /** A take profit beyond the far touch and a stop loss short of the near one, as on an order that opened the position. */
 export function checkProtect(
   position: Position['side'],

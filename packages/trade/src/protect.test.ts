@@ -4,7 +4,7 @@ import type { Px, Qty } from '@tape/core/fixed'
 import { marketKey } from '@tape/core/ids'
 import type { Base } from '@tape/core/ids'
 import type { MarketSpec } from '@tape/core/market'
-import { checkProtect, exitDetail, notePrice, positionLegs, protectIntent } from './protect'
+import { checkProtect, exitDetail, moveLegIntent, notePrice, positionLegs, protectIntent } from './protect'
 import { toDecimal } from './types'
 import type { OpenOrder, OrderExit, OrderRef, Position } from './types'
 
@@ -134,6 +134,39 @@ describe('a position take profit and stop loss', () => {
     expect(
       checkProtect('short', { bid: null, ask: null }, { takeProfit: { kind: 'keep' }, stopLoss: { kind: 'remove' } }),
     ).toEqual({})
+  })
+})
+
+describe('moving one leg', () => {
+  const exitOf = (ref: string) => {
+    const leg = orders.find((candidate) => candidate.ref === ref)
+    if (!leg?.exit) throw new Error(`no exit leg ${ref}`)
+    return { ...leg, exit: leg.exit }
+  }
+
+  it('moves a leg with a size at that size and leaves the other legs alone', () => {
+    const intent = moveLegIntent(btc, long, exitOf('3:2'), px('96000'))
+    // 0.001 BTC at five quantity decimals is 100.
+    expect(intent).toMatchObject({
+      position: 'long',
+      size: 250,
+      takeProfit: { kind: 'set', px: px('96000'), legs: ['3:2'], size: 100 },
+      stopLoss: { kind: 'keep' },
+    })
+  })
+
+  it('moves a whole-position leg with no size of its own', () => {
+    const intent = moveLegIntent(btc, long, exitOf('3:1'), px('96000'))
+    expect(intent.takeProfit).toMatchObject({ kind: 'set', legs: ['3:1'] })
+    expect(intent.takeProfit).not.toHaveProperty('size')
+  })
+
+  it('moves only the stop loss when the leg is a stop loss', () => {
+    const intent = moveLegIntent(btc, long, exitOf('3:3'), px('75000'))
+    expect(intent).toMatchObject({
+      takeProfit: { kind: 'keep' },
+      stopLoss: { kind: 'set', px: px('75000'), legs: ['3:3'] },
+    })
   })
 })
 
