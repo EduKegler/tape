@@ -46,7 +46,8 @@ export function MovePanel({
   const was = Number(order.px)
   const now = touch?.mid ?? was
   const [price, setPrice] = useState(() => plainPrice(spec, was))
-  const [size, setSize] = useState<string>(order.size)
+  const [typedSize, setTypedSize] = useState<string | null>(null)
+  const size = typedSize ?? order.size
   const fit = (extra: readonly number[]) =>
     domainOf(
       now,
@@ -76,7 +77,7 @@ export function MovePanel({
   const built = exit ? null : moveIntent(spec, order, caps, price, size)
   const sizeError = built && !built.ok ? built.errors.size : undefined
   const error = priceError ?? legError ?? sizeError ?? (built && !built.ok ? built.errors.tif : undefined)
-  const changed = picked !== was || (!exit && size !== order.size)
+  const changed = picked !== was || (!exit && typedSize !== null && typedSize !== order.size)
   const widen = (value: number) => {
     if (Number.isFinite(value) && (value < domain[0] || value > domain[1])) setDomain(fit([value]))
   }
@@ -142,7 +143,7 @@ export function MovePanel({
               unit={spec.base}
               value={size}
               aria-invalid={Boolean(sizeError)}
-              onChange={(event) => setSize(event.target.value.trim())}
+              onChange={(event) => setTypedSize(event.target.value.trim())}
               className="flex-1"
             />
           )}
