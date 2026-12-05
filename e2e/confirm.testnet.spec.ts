@@ -10,6 +10,8 @@ const BTC = (
   ) as { universe: { name: string }[] }
 ).universe.findIndex((asset) => asset.name === 'BTC')
 
+const HELD_LEVERAGE: { type: 'cross' | 'isolated'; value: number } = { type: 'cross', value: 20 }
+
 /** Hyperliquid's `clearinghouseState` and `frontendOpenOrders` replies from its API docs, holding 0.01 BTC long and one resting BTC order. */
 const HOLDING: Record<string, unknown> = {
   clearinghouseState: {
@@ -27,7 +29,7 @@ const HOLDING: Record<string, unknown> = {
           positionValue: '800.0',
           unrealizedPnl: '0.0',
           liquidationPx: null,
-          leverage: { type: 'cross', value: 20 },
+          leverage: HELD_LEVERAGE,
         },
       },
     ],
@@ -184,7 +186,7 @@ test('leverage starts at the position leverage and refuses a value out of range 
 }) => {
   const { hyperliquid, account } = await holding(page)
   const field = account.getByRole('textbox', { name: 'Leverage' })
-  await expect(field).toHaveValue('20')
+  await expect(field).toHaveValue(String(HELD_LEVERAGE.value))
   const set = account.getByRole('button', { name: 'Set', exact: true })
   await field.fill('80')
   await expect(field).toHaveAccessibleDescription('Whole number from 1 to 50')
@@ -195,5 +197,5 @@ test('leverage starts at the position leverage and refuses a value out of range 
   await set.click()
   await expect
     .poll(() => writes(hyperliquid.sent).map((body) => body.action))
-    .toEqual([{ type: 'updateLeverage', asset: BTC, isCross: true, leverage: 10 }])
+    .toEqual([{ type: 'updateLeverage', asset: BTC, isCross: HELD_LEVERAGE.type === 'cross', leverage: 10 }])
 })
