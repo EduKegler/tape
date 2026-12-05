@@ -217,7 +217,8 @@ function TicketForm({
   const caps = session.status === 'ready' || session.status === 'setup' ? session.capabilities : null
   const triggerOrders = caps?.triggers?.orders ?? 0
   const canSend = session.status === 'ready' || (session.status === 'setup' && session.keyed)
-  const { run, last } = useTradeCommands(ref)
+  const { run, last, inFlight } = useTradeCommands(ref)
+  const placing = inFlight.some((command) => command?.kind === 'place')
   const [sent, setSent] = useState<string | null>(null)
   const draftOf = (values: object) => JSON.stringify([side, kind, protect, values])
   const margin = useMarginReading(ref, spec.venueSymbol)
@@ -242,7 +243,7 @@ function TicketForm({
   const form = useForm({
     defaultValues: DEFAULT_VALUES,
     onSubmit: ({ value }) => {
-      if (!ref || !canSend || HOLDS.has(phaseOf(last, sent, draftOf(value)))) return
+      if (!ref || !canSend || HOLDS.has(phaseOf(last, placing, sent, draftOf(value)))) return
       const result = build(value)
       if (!result.ok) {
         setBuilt({
@@ -256,9 +257,9 @@ function TicketForm({
         })
         return
       }
+      if (!run({ kind: 'place', intent: result.intent })) return
       setBuilt(null)
       setSent(draftOf(value))
-      run({ kind: 'place', intent: result.intent })
     },
   })
 
@@ -297,7 +298,7 @@ function TicketForm({
         void form.handleSubmit()
       }}
     >
-      <fieldset disabled={last.pending} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <fieldset disabled={placing || last.pending} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-inset p-1">
           {(['buy', 'sell'] as const).map((choice) => (
             <Button
@@ -690,7 +691,7 @@ function TicketForm({
                   session={session}
                   side={side}
                   base={spec.base}
-                  phase={phaseOf(last, sent, draftOf(values))}
+                  phase={phaseOf(last, placing, sent, draftOf(values))}
                   onAskAgain={last.lookup?.askAgain ?? null}
                   canSubmit={canSubmit && canSend}
                   fix={invalid ? fixText(invalid, values.takeProfits.length) : null}

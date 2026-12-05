@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { queryOptions, skipToken, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Mutation } from '@tanstack/react-query'
 import { UserRejectedRequestError, isAddress } from 'viem'
 import type { VenueId } from '@tape/core/ids'
 import { isRecord } from '@tape/core/json'
@@ -278,7 +279,7 @@ export function useTradeCommands(ref: AccountRef | null) {
   })
   const inFlight = useMutationState({
     filters: { mutationKey: commandKey, status: 'pending' },
-    select: (pending) => pending.state.variables,
+    select: (pending: Mutation<CommandOutcome, TradeFailure, Command>) => pending.state.variables,
   })
   const unknown =
     mutation.error?.error.kind === 'unknown-outcome' && mutation.variables
@@ -307,8 +308,10 @@ export function useTradeCommands(ref: AccountRef | null) {
     }),
   )
   return {
-    run: (command: Command) => {
-      if (ref && claim(ref, command)) mutation.mutate(command)
+    run: (command: Command): boolean => {
+      if (!ref || !claim(ref, command)) return false
+      mutation.mutate(command)
+      return true
     },
     last: {
       outcome: mutation.data ?? null,

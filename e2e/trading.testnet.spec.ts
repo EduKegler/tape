@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Locator, Page, Route } from '@playwright/test'
-import { connectWallet, expect, expectAccessible, openMarket, panel, test } from './fixtures'
+import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, test } from './fixtures'
 import { ACCEPTED, UNKNOWN_OID, fakeHyperliquid, resting } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
 import { ACCOUNTS } from './wallet'
@@ -42,12 +42,6 @@ async function shownOnTicket(ticket: Locator) {
     size: await ticket.getByRole('textbox', { name: 'Size (BTC)' }).inputValue(),
     tif: TIF[await ticket.getByRole('combobox').locator('option:checked').innerText()],
   }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((settle) => (resolve = settle))
-  return { promise, resolve }
 }
 
 test('enabling Hyperliquid has the wallet approve an agent and sends that approval', async ({ page, wallet }) => {

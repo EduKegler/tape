@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
+import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid, replyOf } from './hyperliquid'
-import type { ExchangeBody } from './hyperliquid'
+import type { Answer, ExchangeBody } from './hyperliquid'
 
 const UNIVERSE = (
   JSON.parse(
@@ -160,6 +160,27 @@ test('closing half at a limit rests one reduce-only order', async ({ page, walle
   expect(writes(hyperliquid.sent)[0]?.action.orders).toEqual([
     { a: BTC, b: false, p: '81000', s: '0.005', r: true, t: { limit: { tif: 'Gtc' } }, c: expect.any(String) },
   ])
+})
+
+test('a close on its way keeps the ticket sending, and the ticket sends nothing until it answers', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
+  const answer = deferred<Answer>()
+  hyperliquid.exchange = () => answer.promise
+  await account.getByRole('button', { name: 'Close', exact: true }).click()
+  const close = page.getByRole('dialog', { name: /^BTC Long/ })
+  await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
+  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+
+  const ticket = panel(page, 'Order ticket')
+  await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+  await ticket.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit())
+  expect(writes(hyperliquid.sent)).toHaveLength(1)
+
+  answer.resolve(replyOf('close'))
+  await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
 })
 
 test('a part of a position worth less than the venue minimum shows on the size field and sends nothing', async ({
