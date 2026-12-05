@@ -152,9 +152,9 @@ const sol: MarketSpec = {
 describe('orderly orders', () => {
   it('sends a single order with the side, type, price and size the user chose', async () => {
     const cases = [
-      [{}, 'LIMIT', '"order_price":80000,', 'BUY', 'resting'],
+      [{}, 'LIMIT', '"order_price":80000,', 'BUY', 'accepted'],
       [{ tif: 'ioc' }, 'IOC', '"order_price":80000,', 'BUY', 'accepted'],
-      [{ side: 'sell', tif: 'post-only', price: '80020' }, 'POST_ONLY', '"order_price":80020,', 'SELL', 'resting'],
+      [{ side: 'sell', tif: 'post-only', price: '80020' }, 'POST_ONLY', '"order_price":80020,', 'SELL', 'accepted'],
     ] as const
     for (const [fields, type, price, side, status] of cases) {
       const { ctx, sent } = orderlyAt(() => ({ body: PLACED }))
@@ -228,7 +228,7 @@ describe('orderly orders', () => {
       const intent = closeIntent(perp, { ...position, side, size: toDecimal('0.002') }, { kind: 'mid' }, 100 as Qty)!
       expect(await orderly.execute(ctx, { kind: 'place', intent })).toEqual({
         kind: 'placed',
-        status: 'resting',
+        status: 'accepted',
         detail: 'Order 13',
       })
       expect(sent).toEqual([
@@ -419,7 +419,7 @@ describe('orderly orders', () => {
     }))
     expect(await orderly.execute(silent.ctx, { kind: 'place', intent })).toEqual({
       kind: 'placed',
-      status: 'resting',
+      status: 'accepted',
       detail: '1 of 2 orders placed. Order 2 not placed: Refused without a reason',
     })
   })

@@ -298,10 +298,11 @@ async function placeScale(
   const rows = data.rows ?? []
   if (rows.length === 0)
     fail({ kind: 'unknown-outcome', detail: `No order rows in the reply: ${JSON.stringify(data)}` })
-  // Orderly writes "none" in error_message on a placed row, so a row stands by its order_id.
+  // Orderly writes "none" in error_message on a placed row, so a row stands by its order_id. The row says nothing of
+  // whether the order rests on the book.
   return scaleOutcome(
     rows.map((row) => (row.order_id == null ? (row.error_message ?? 'Refused without a reason') : undefined)),
-    'resting',
+    'accepted',
     (error) => fail(classifyMessage(error)),
   )
 }
@@ -341,11 +342,8 @@ async function place(ctx: VenueContext, intent: OrderIntent): Promise<CommandOut
     reduceOnly: intent.reduceOnly,
   })
   const data = await signed(ctx, 'POST', '/v1/order', z.object({ order_id: z.string() }), body)
-  return {
-    kind: 'placed',
-    status: type === 'IOC' ? 'accepted' : 'resting',
-    detail: `Order ${data.order_id}`,
-  }
+  // Orderly's POST /v1/order reply carries the order id, not whether the order rests on the book.
+  return { kind: 'placed', status: 'accepted', detail: `Order ${data.order_id}` }
 }
 
 async function modify(ctx: VenueContext, ref: OrderRef, intent: OrderIntent): Promise<CommandOutcome> {

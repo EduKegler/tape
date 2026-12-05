@@ -964,7 +964,7 @@ describe('orderly module', () => {
     if (!built.ok || built.intent.order.kind !== 'scale') throw new Error('intent')
     expect(await TRADING.orderly.execute(ctx, { kind: 'place', intent: built.intent })).toEqual({
       kind: 'placed',
-      status: 'resting',
+      status: 'accepted',
       detail: '1 of 2 orders placed. Order 2 not placed: Price out of range',
     })
     const [first, second] = built.intent.order.legs

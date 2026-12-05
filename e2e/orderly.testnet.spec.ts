@@ -97,7 +97,7 @@ test('an Orderly limit order goes out with the side, price and size the ticket s
   const size = await ticket.getByRole('textbox', { name: 'Size (BTC)' }).inputValue()
 
   await ticket.getByRole('button', { name: 'Sell / Short BTC' }).click()
-  await expect(ticket.getByRole('status')).toHaveText('Order resting. Order 5')
+  await expect(ticket.getByRole('status')).toHaveText('Order accepted. Order 5')
   await expectAccessible(page)
   // Orderly's create-order fields. A good-til-canceled limit is LIMIT.
   expect(orderly.sent.filter((write) => write.path === '/v1/order').map((write) => write.body)).toEqual([
