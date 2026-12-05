@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
 import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
-import { fakeHyperliquid, replyOf } from './hyperliquid'
+import { ACCEPTED, fakeHyperliquid, replyOf } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
 
 const UNIVERSE = (
@@ -72,6 +72,16 @@ const SIZED_TAKE_PROFIT = order('BTC', 43, {
   triggerPx: '85000.0',
   isPositionTpsl: false,
 })
+const STOP_LOSS = order('BTC', 45, {
+  side: 'A',
+  limitPx: '68400.0',
+  sz: '0.0',
+  orderType: 'Stop Market',
+  reduceOnly: true,
+  isTrigger: true,
+  triggerPx: '76000.0',
+  isPositionTpsl: true,
+})
 
 async function holding(page: Page, network: Network, positions: readonly unknown[], orders: readonly unknown[]) {
   const hyperliquid = await fakeHyperliquid(page, network)
@@ -93,6 +103,15 @@ const answering = (replies: Record<number, ReturnType<typeof replyOf>[]>) => (bo
 
 const SETUP = new Set(['approveAgent', 'approveBuilderFee'])
 const writes = (sent: readonly ExchangeBody[]) => sent.filter((body) => !SETUP.has(body.action.type))
+
+/** Answers the next write with `reply` and each account read after it with `after`. */
+function onWrite(venue: Awaited<ReturnType<typeof fakeHyperliquid>>, reply: Answer, after: Record<string, unknown>) {
+  venue.exchange = (body) => {
+    if (SETUP.has(body.action.type)) return ACCEPTED
+    venue.account = { ...venue.account, ...after }
+    return reply
+  }
+}
 
 test(
   'a take profit set on the ruler goes out for the whole position',
@@ -168,6 +187,45 @@ test(
     expect(writes(hyperliquid.sent)).toEqual([])
   },
 )
+
+// 84,000 is the take profit trigger and 76,000 the stop loss trigger in the frontendOpenOrders fixtures above.
+for (const { leg, removed, kept, shownAfter, armedAfter, note } of [
+  {
+    leg: 'take profit',
+    removed: 42,
+    kept: STOP_LOSS,
+    shownAfter: '— / 76,000',
+    armedAfter: /^Armed 76,000/,
+    note: 'Take profit removed',
+  },
+  {
+    leg: 'stop loss',
+    removed: 45,
+    kept: TAKE_PROFIT,
+    shownAfter: '84,000 / —',
+    armedAfter: /^Armed 84,000/,
+    note: 'Stop loss removed',
+  },
+])
+  test(
+    `removing an armed ${leg} cancels that leg alone and the row reads the other`,
+    { tag: '@each-network' },
+    async ({ page, network, wallet: _wallet }) => {
+      const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [TAKE_PROFIT, STOP_LOSS])
+      // Hyperliquid testnet's recorded answer to the cancel of one TP/SL leg.
+      onWrite(hyperliquid, replyOf('cancelTpsl'), { frontendOpenOrders: [kept] })
+      await account.getByRole('button', { name: 'BTC take profit and stop loss 84,000 / 76,000' }).click()
+      const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+      await ruler.getByRole('button', { name: `Cancel ${leg}` }).click()
+      await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+      expect(writes(hyperliquid.sent)[0]?.action).toEqual({ type: 'cancel', cancels: [{ a: BTC, o: removed }] })
+      await expect(ruler.getByRole('status')).toHaveText(note)
+
+      await expect(account.getByRole('button', { name: `BTC take profit and stop loss ${shownAfter}` })).toBeVisible()
+      await expect(ruler.getByText(armedAfter)).toBeVisible()
+      await expect(ruler.getByRole('button', { name: /^Cancel (take profit|stop loss)$/ })).toHaveCount(1)
+    },
+  )
 
 test(
   'closing half at a limit rests one reduce-only order',
