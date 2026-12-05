@@ -281,6 +281,11 @@ function TicketForm({
     },
     { compare: shallow },
   )
+  const amountTouched = useSelector(
+    form.store,
+    (state) => state.fieldMeta.price?.isTouched === true || state.fieldMeta.size?.isTouched === true,
+  )
+  const tifId = useId()
   const fieldError = (field: FieldShape) => {
     if (!field.state.meta.isTouched) return undefined
     const own = field.state.meta.errors[0]
@@ -509,11 +514,15 @@ function TicketForm({
         {kind === 'trailing' ? null : kind !== 'market' ? (
           <form.Field name="tif">
             {(field) => (
-              <label className="flex flex-col gap-1 text-xs text-level3">
-                Time in force
+              <div className="flex flex-col gap-1 text-sm">
+                <label htmlFor={tifId} className="text-xs text-level3">
+                  Time in force
+                </label>
                 <Select
                   size="field"
+                  id={tifId}
                   name="tif"
+                  error={amountTouched ? drafted.tif : undefined}
                   value={field.state.value}
                   onChange={(value) => {
                     if (isTif(value)) field.handleChange(value)
@@ -527,7 +536,7 @@ function TicketForm({
                       </option>
                     ))}
                 </Select>
-              </label>
+              </div>
             )}
           </form.Field>
         ) : (
