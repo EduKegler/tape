@@ -208,7 +208,7 @@ function Addresses({
           size="lg"
           value={draft.wallet}
           onChange={(event) => setDraft({ ...draft, wallet: event.target.value.trim() })}
-          onBlur={() => setBlurred({ ...blurred, wallet: true })}
+          onBlur={() => setBlurred({ ...blurred, wallet: draft.wallet !== '' })}
           placeholder={fallback.wallet ?? '0x…'}
           spellCheck={false}
           aria-invalid={!walletOk}
@@ -222,7 +222,7 @@ function Addresses({
           size="lg"
           value={draft.dydx}
           onChange={(event) => setDraft({ ...draft, dydx: event.target.value.trim() })}
-          onBlur={() => setBlurred({ ...blurred, dydx: true })}
+          onBlur={() => setBlurred({ ...blurred, dydx: draft.dydx !== '' })}
           placeholder={fallback.dydx ?? 'dydx1…'}
           spellCheck={false}
           aria-invalid={!dydxOk}

@@ -206,6 +206,8 @@ test('an address in the wrong shape says what shape it needs', async ({ page }) 
   const dydx = page.getByRole('textbox', { name: 'dYdX address' })
   const read = page.getByRole('button', { name: 'Read history' })
 
+  await wallet.focus()
+  await wallet.blur()
   await wallet.fill('abc')
   await expect(wallet).toHaveAttribute('aria-invalid', 'true')
   await expect(read).toBeDisabled()
