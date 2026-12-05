@@ -59,6 +59,8 @@ export interface Wallet {
   rejectNextConnect: () => void
   /** The next signature request is refused with EIP-1193's 4001, as when the trader says no in the popup. */
   rejectNextSign: () => void
+  /** The next chain switch or chain add the wallet would prompt for is refused with EIP-1193's 4001. */
+  rejectNextSwitch: () => void
   holdNextConnect: () => () => void
   /** Holds the nth signature request from now until the returned release is called. */
   holdSign: (nth: number) => () => void
@@ -122,6 +124,7 @@ export async function installWallet(context: BrowserContext, names: readonly str
     signHold: null as { readonly at: number; readonly until: Promise<void> } | null,
     unstable: false,
     rejectSign: false,
+    rejectSwitch: false,
   }
   const accounts = () => (state.connected ? [ACCOUNTS[state.selected]] : [])
   const emit = async (events: readonly Emit[]) => {
@@ -171,6 +174,10 @@ export async function installWallet(context: BrowserContext, names: readonly str
               message: `Unrecognized chain ID "${numberToHex(to)}". Try adding the chain using wallet_addEthereumChain first.`,
             },
           }
+        if (state.rejectSwitch) {
+          state.rejectSwitch = false
+          return { error: { code: USER_REJECTED, message: 'User rejected the request.' } }
+        }
         state.asked.push({ kind: 'switch-chain', from: state.chainId, to })
         if (to === state.chainId) return { result: null, emit: [] }
         state.chainId = to
@@ -179,6 +186,10 @@ export async function installWallet(context: BrowserContext, names: readonly str
       // MetaMask switches to a chain it adds in the same prompt.
       case 'wallet_addEthereumChain': {
         const to = Number((params[0] as { chainId: Hex }).chainId)
+        if (state.rejectSwitch) {
+          state.rejectSwitch = false
+          return { error: { code: USER_REJECTED, message: 'User rejected the request.' } }
+        }
         state.asked.push({ kind: 'add-chain', from: state.chainId, to })
         state.chains.add(to)
         if (to === state.chainId) return { result: null, emit: [] }
@@ -249,6 +260,9 @@ export async function installWallet(context: BrowserContext, names: readonly str
     },
     rejectNextSign: () => {
       state.rejectSign = true
+    },
+    rejectNextSwitch: () => {
+      state.rejectSwitch = true
     },
     holdNextConnect: () => {
       let release = () => {}

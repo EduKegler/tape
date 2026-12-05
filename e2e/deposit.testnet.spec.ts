@@ -84,6 +84,17 @@ test('a wallet that refuses the deposit gets the bridge transfer and nothing is 
   expect(chains.unanswered()).toEqual([])
 })
 
+test('a wallet that declines adding Arbitrum Sepolia is asked for no deposit', async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openDeposit(page)
+  await amount.fill('10')
+  wallet.rejectNextSwitch()
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('You declined in the wallet. Nothing was sent.')
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeEnabled()
+  expect(wallet.asked()).toEqual([{ kind: 'connect', account: 'alice' }])
+  expect(chains.unanswered()).toEqual([])
+})
+
 test('a deposit clicked offline goes to the wallet at once, not when the network returns', async ({
   page,
   context,
