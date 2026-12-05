@@ -5,23 +5,12 @@ import { Link } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-store'
 import { shallow } from '@tanstack/store'
 import { useQuery } from '@tanstack/react-query'
-import {
-  formatNotional,
-  formatPx,
-  formatQty,
-  notional,
-  parsePx,
-  parseQty,
-  toDisplayFloat,
-  toPx,
-  toQty,
-} from '@tape/core/fixed'
+import { formatNotional, formatPx, formatQty, parseQty, toPx } from '@tape/core/fixed'
 import { VENUE_IDS, marketKey } from '@tape/core/ids'
 import type { Base, VenueId } from '@tape/core/ids'
 import type { MarketSpec } from '@tape/core/market'
 import {
   buildIntent,
-  buildScale,
   checkCount,
   checkPrice,
   checkRetracement,
@@ -57,9 +46,11 @@ import { OrderNote, TradeNote } from './TradeNote'
 import { markSent, proposedPrice, sentDrafts, SLIPPAGE_STEPS, slippageBps } from './ticket-store'
 import { HOLDS, PHASE_LABEL, phaseOf } from './ticket-phase'
 import type { Phase } from './ticket-phase'
+import { FIELD_LABEL, fixText, hasLabel, takeProfitLabel } from './ticket-fields'
+import { averageEntry, scaleLegs, singleEntry } from './ticket-preview'
+import type { Kind } from './ticket-preview'
 
 const plain = (px: string | undefined) => (px ? px.replaceAll(',', '') : '')
-type Kind = 'limit' | 'market' | 'scale' | 'trailing'
 type SendingSession = Exclude<TradeSession, { readonly status: 'read-only' }>
 const DEFAULT_VALUES = {
   price: '',
@@ -96,23 +87,8 @@ const draftField = (name: string): DraftField | null => {
   if (row) return takeProfitField(Number(row[1]))
   return hasLabel(name) && name !== 'takeProfits' ? name : null
 }
-const FIELD_LABEL = {
-  price: 'Price',
-  size: 'Size',
-  tif: 'Time in force',
-  takeProfits: 'Take profits',
-  stopLoss: 'Stop loss',
-  start: 'Start price',
-  end: 'End price',
-  count: 'Orders',
-  skew: 'Size skew',
-  retracement: 'Retracement',
-  activation: 'Activation price',
-} as const
-const hasLabel = (name: string): name is keyof typeof FIELD_LABEL => Object.hasOwn(FIELD_LABEL, name)
 const fieldLabel = (field: DraftField, takeProfits: number) =>
   hasLabel(field) ? FIELD_LABEL[field] : takeProfitLabel(Number(field.slice(10)) - 1, takeProfits)
-const takeProfitLabel = (index: number, count: number) => (count > 1 ? `Take profit ${index + 1}` : 'Take profit')
 const evenShares = (count: number) =>
   apportion(
     100,
@@ -722,40 +698,6 @@ function oldBookNote(book: { readonly live: boolean; readonly at: number | null 
   return `Book ${age} old. Check the market.`
 }
 
-type Preview = Entry & { readonly notional: bigint }
-
-function scaleLegs(
-  spec: MarketSpec,
-  kind: Kind,
-  side: Side,
-  values: Omit<Parameters<typeof buildScale>[1], 'side'>,
-  most: number,
-): readonly Slice[] | null {
-  if (kind !== 'scale') return null
-  const scale = buildScale(spec, { ...values, side }, most)
-  return scale.ok ? scale.legs : null
-}
-
-function singleEntry(spec: MarketSpec, side: Side, px: string, size: string): Preview | null {
-  if (!px || !size || checkSize(spec, size)) return null
-  try {
-    return {
-      side,
-      px: Number(px),
-      size: Number(size),
-      notional: notional(parsePx(px, spec.scale), parseQty(size, spec.scale)),
-    }
-  } catch {
-    return null
-  }
-}
-
-function averageEntry(spec: MarketSpec, side: Side, legs: readonly Slice[]): Preview {
-  const total = legs.reduce((sum, leg) => sum + notional(leg.px, leg.size), 0n)
-  const size = toDisplayFloat(toQty(legs.reduce((sum, leg) => sum + leg.size, 0)), spec.scale.qty)
-  return { side, size, px: Number(total) / 10 ** (spec.scale.px + spec.scale.qty) / size, notional: total }
-}
-
 function ScaleLegs({ spec, legs }: { spec: MarketSpec; legs: readonly Slice[] }) {
   return (
     <ol aria-label="Scale orders" className="num flex max-h-40 shrink-0 flex-col gap-0.5 overflow-y-auto text-sm">
@@ -820,15 +762,6 @@ function invalidFields(meta: Record<string, { readonly errors?: readonly unknown
     .filter(([, field]) => field?.errors?.some(Boolean))
     .map(([name]) => name)
   return names.length ? names.join(' ') : null
-}
-
-function fixText(invalid: string, takeProfits: number): string {
-  const labels = invalid.split(' ').map((name) => {
-    const row = /^takeProfits\[(\d+)\]\.(price|share)$/.exec(name)
-    if (row) return row[2] === 'price' ? takeProfitLabel(Number(row[1]), takeProfits) : `Size ${Number(row[1]) + 1} (%)`
-    return hasLabel(name) ? FIELD_LABEL[name] : name
-  })
-  return `Fix ${labels.join(' and ').toLowerCase()} to send.`
 }
 
 function SubmitArea({
