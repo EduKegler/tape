@@ -1,4 +1,4 @@
-import { encodeFunctionData, erc20Abi } from 'viem'
+import { encodeAbiParameters, encodeFunctionData, erc20Abi, keccak256, parseAbi, stringToBytes } from 'viem'
 import type { Page } from '@playwright/test'
 import { fakeChains } from './chain'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
@@ -10,6 +10,27 @@ import { ACCOUNTS } from './wallet'
 const ARBITRUM_SEPOLIA = 421614
 const VAULT = '0x0EaC556c0C2321BA25b9DC01e4e3c95aD5CDCd2f'
 const USDC = '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d'
+/** Orderly's public testnet broker, and the Vault's deposit call and account id, from Orderly's Vault and account docs. */
+const BROKER = 'demo'
+const VAULT_ABI = parseAbi([
+  'function deposit((bytes32 accountId, bytes32 brokerHash, bytes32 tokenHash, uint128 tokenAmount) data) payable',
+])
+const brokerHash = keccak256(stringToBytes(BROKER))
+const vaultDeposit = (amount: bigint) =>
+  encodeFunctionData({
+    abi: VAULT_ABI,
+    functionName: 'deposit',
+    args: [
+      {
+        accountId: keccak256(
+          encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }], [ACCOUNTS.alice, brokerHash]),
+        ),
+        brokerHash,
+        tokenHash: keccak256(stringToBytes('USDC')),
+        tokenAmount: amount,
+      },
+    ],
+  })
 
 type Chains = Awaited<ReturnType<typeof fakeChains>>
 
@@ -151,7 +172,8 @@ test('a deposit declined after the approval went through pays the LayerZero fee 
       value: 0n,
       chainId: ARBITRUM_SEPOLIA,
     },
-    { to: VAULT, data: expect.stringMatching(/^0x/), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
+    // getDepositFee answers 10^14 wei, the 0.0001 ETH the form shows as the LayerZero fee.
+    { to: VAULT, data: vaultDeposit(10_000_000n), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
   ])
 
   await expect(dialog.locator('dt:text-is("Wallet asks") + dd')).toHaveText('Once, for the deposit')
