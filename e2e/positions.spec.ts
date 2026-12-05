@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
 import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
-import { ACCEPTED, fakeHyperliquid, replyOf } from './hyperliquid'
+import { ACCEPTED, fakeHyperliquid, replyOf, resting } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
 
 const UNIVERSE = (
@@ -189,6 +189,34 @@ test(
   },
 )
 
+test(
+  'a take profit set on the ruler reads back armed in the row and the panel',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    // Hyperliquid testnet's recorded answer to one positionTpsl leg.
+    onWrite(hyperliquid, replyOf('positionTpslSecond'), { frontendOpenOrders: [TAKE_PROFIT] })
+    await account.getByRole('button', { name: 'Add TP/SL to BTC' }).click()
+    const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+    await ruler.getByRole('textbox', { name: 'Take profit price' }).fill('84000')
+    await ruler.getByRole('button', { name: 'Set TP 84,000' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({ type: 'order', grouping: 'positionTpsl' })
+    expect(writes(hyperliquid.sent)[0]?.action.orders).toEqual([
+      expect.objectContaining({
+        a: BTC,
+        b: false,
+        s: '0',
+        r: true,
+        t: { trigger: expect.objectContaining({ triggerPx: '84000', tpsl: 'tp' }) },
+      }),
+    ])
+    await expect(ruler.getByRole('status')).toHaveText('Take profit at 84,000')
+    await expect(account.getByRole('button', { name: 'BTC take profit and stop loss 84,000 / —' })).toBeVisible()
+    await expect(ruler.getByText(/^Armed 84,000/)).toBeVisible()
+  },
+)
+
 // 84,000 is the take profit trigger and 76,000 the stop loss trigger in the frontendOpenOrders fixtures above.
 for (const { leg, removed, kept, shownAfter, armedAfter, note } of [
   {
@@ -265,6 +293,73 @@ test(
     await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
     expect(writes(hyperliquid.sent)[0]?.action).toEqual({ type: 'cancel', cancels: [{ a: BTC, o: 41 }] })
     await expect(account.getByText('No open orders.')).toBeVisible()
+  },
+)
+
+async function closing(page: Page, network: Network, share: string, size: string, left: unknown[]) {
+  const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+  await account.getByRole('button', { name: 'Close', exact: true }).click()
+  const close = page.getByRole('dialog', { name: /^BTC Long/ })
+  await close.getByRole('radio', { name: share }).click()
+  await expect(close.getByRole('textbox', { name: 'Size to close' })).toHaveValue(size)
+  onWrite(hyperliquid, replyOf('close'), { clearinghouseState: state(left) })
+  await close.getByRole('button', { name: `Close ${size} BTC at market` }).click()
+  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+  return { hyperliquid, account, close }
+}
+
+/** Closing a long sells as an IOC limit at the fake l2Book bid 79990 less 1%, 79190.1, rounded up to the whole dollar Hyperliquid's five significant figures allow: 79191. */
+const closeWire = (size: string) => [
+  { a: BTC, b: false, p: '79191', s: size, r: true, t: { limit: { tif: 'Ioc' } }, c: expect.any(String) },
+]
+
+for (const { share, size, wire, left, leftShown } of [
+  // 0.01 x 25% = 0.0025 sold, 0.0075 left.
+  { share: '25%', size: '0.00250', wire: '0.0025', left: '0.0075', leftShown: '0.00750' },
+  // 0.01 x 75% = 0.0075 sold, 0.0025 left.
+  { share: '75%', size: '0.00750', wire: '0.0075', left: '0.0025', leftShown: '0.00250' },
+])
+  test(
+    `closing ${share} at market sends that share and the row reads what is left`,
+    { tag: '@each-network' },
+    async ({ page, network, wallet: _wallet }) => {
+      const { hyperliquid, account, close } = await closing(page, network, share, size, [
+        position('BTC', left, '80000.0', '600.0', '0.0'),
+      ])
+      expect(writes(hyperliquid.sent)[0]?.action.orders).toEqual(closeWire(wire))
+      // Hyperliquid testnet's recorded fill of a close.
+      await expect(close.getByRole('status')).toHaveText('Order filled. Filled 0.00026 at 77648.0')
+      await expect(account.getByRole('row', { name: new RegExp(`^BTC Long ${leftShown} BTC `) })).toBeVisible()
+    },
+  )
+
+test(
+  'closing all at market sends the whole position and the table reads it gone',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await closing(page, network, 'All', '0.01000', [])
+    expect(writes(hyperliquid.sent)[0]?.action.orders).toEqual(closeWire('0.01'))
+    await expect(account.getByText('No open positions.')).toBeVisible()
+  },
+)
+
+test(
+  'closing at mid rests one reduce-only order at the venue mid',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    hyperliquid.exchange = () => resting(51)
+    await account.getByRole('button', { name: 'Close', exact: true }).click()
+    const close = page.getByRole('dialog', { name: /^BTC Long/ })
+    await close.getByRole('radio', { name: 'Mid' }).click()
+    await close.getByRole('button', { name: 'Close 0.01000 BTC at mid' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    // The mid of the fake l2Book, (79990 + 80000) / 2 = 79995, already on Hyperliquid's one dollar tick;
+    // a mid close rests Gtc.
+    expect(writes(hyperliquid.sent)[0]?.action.orders).toEqual([
+      { a: BTC, b: false, p: '79995', s: '0.01', r: true, t: { limit: { tif: 'Gtc' } }, c: expect.any(String) },
+    ])
+    await expect(close.getByRole('status')).toHaveText('Order resting. Resting as order 51')
   },
 )
 
