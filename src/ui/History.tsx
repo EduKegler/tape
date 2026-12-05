@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { z } from 'zod'
 import { isAddress } from 'viem'
 import { selectHistory, summarize, toCsv } from '@tape/trade/history'
 import type { FundingPayment, RealizedFill, Totals } from '@tape/trade/history'
@@ -20,26 +19,8 @@ import { readState } from './panel-state'
 import { PanelStatus } from './PanelStatus'
 import { ReadNote } from './TradeNote'
 import { presets, utcDay } from './history-presets'
-
-const WALLET = /^0x[0-9a-fA-F]{40}$/
-const DYDX_ADDRESS = /^dydx1[0-9a-z]{38}$/
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-
-export const historySearch = z.object({
-  address: z.string().regex(WALLET).optional().catch(undefined),
-  dydx: z.string().regex(DYDX_ADDRESS).optional().catch(undefined),
-  venue: z
-    .enum(['all', ...HISTORY_VENUES])
-    .default('all')
-    .catch('all'),
-  market: z.string().min(1).optional().catch(undefined),
-  from: z.string().regex(DAY).optional().catch(undefined),
-  to: z.string().regex(DAY).optional().catch(undefined),
-  kind: z.enum(['all', 'fills', 'funding']).default('all').catch('all'),
-  totals: z.enum(['venue', 'month']).default('venue').catch('venue'),
-})
-
-export type HistorySearch = z.infer<typeof historySearch>
+import { DYDX_ADDRESS, WALLET } from './history-search'
+import type { HistorySearch } from './history-search'
 
 type Row =
   | { readonly kind: 'fill'; readonly time: number; readonly fill: RealizedFill }
@@ -49,6 +30,7 @@ const ROW = 27.625
 
 const utcTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 const money = (value: string) => format(amount(value), 2)
+const unreadEmpty = (reading: boolean) => (reading ? 'Reading history…' : 'Connect a wallet or paste an address.')
 const readStamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replaceAll(/[-:]/g, '') + 'Z'
 
 export function History({ search, onSearch }: { search: HistorySearch; onSearch: (next: HistorySearch) => void }) {
@@ -76,6 +58,8 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
   )
   const failed = HISTORY_VENUES.filter((_, index) => results[index]!.error).map((venue) => VENUES[venue].label)
   const unread = failed.length > 0 ? new Intl.ListFormat('en').format(failed) : null
+  const emptyBecause = (failedLead: string, emptyPeriod: string) =>
+    unread ? `${failedLead} ${unread} could not be read.` : readAt === null ? unreadEmpty(reading) : emptyPeriod
   const totals = summarize(selected.fills, selected.funding, (entry) =>
     search.totals === 'venue' ? VENUES[entry.venue].label : new Date(entry.time).toISOString().slice(0, 7),
   )
@@ -104,7 +88,9 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
           <Addresses
             typed={{ wallet: search.address ?? '', dydx: search.dydx ?? '' }}
             fallback={{ wallet: connected?.toLowerCase() ?? null, dydx: derived }}
-            onSubmit={(next) => set({ address: next.wallet || undefined, dydx: next.dydx || undefined })}
+            onSubmit={(next) =>
+              set({ address: next.wallet || undefined, dydx: next.dydx || undefined, market: undefined })
+            }
           />
           <ul className="flex flex-col" aria-label="Venues">
             {HISTORY_VENUES.map((venue, index) => (
@@ -157,7 +143,7 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
           <TotalsTable
             rows={[...totals, ...all]}
             first={search.totals === 'venue' ? 'Venue' : 'Month'}
-            empty={unread ? `No totals to show. ${unread} could not be read.` : 'Nothing in this period.'}
+            empty={emptyBecause('No totals to show.', 'Nothing in this period.')}
           />
         </Panel>
         <Panel
@@ -178,7 +164,7 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
             <Rows
               fills={fills}
               payments={payments}
-              empty={unread ? `Nothing to show. ${unread} could not be read.` : 'No fills or funding in this period.'}
+              empty={emptyBecause('Nothing to show.', 'No fills or funding in this period.')}
             />
           </div>
         </Panel>
@@ -186,6 +172,8 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
     </main>
   )
 }
+
+const HINT_AFTER_CHARACTERS = 6
 
 function Addresses({
   typed,
@@ -197,8 +185,15 @@ function Addresses({
   onSubmit: (next: { wallet: string; dydx: string }) => void
 }) {
   const [draft, setDraft] = useState(typed)
+  const [blurred, setBlurred] = useState({ wallet: false, dydx: false })
+  const walletHintId = useId()
+  const dydxHintId = useId()
   const walletOk = draft.wallet === '' || WALLET.test(draft.wallet)
   const dydxOk = draft.dydx === '' || DYDX_ADDRESS.test(draft.dydx)
+  const hinted = (field: 'wallet' | 'dydx', ok: boolean) =>
+    !ok && (blurred[field] || draft[field].length >= HINT_AFTER_CHARACTERS)
+  const walletHinted = hinted('wallet', walletOk)
+  const dydxHinted = hinted('dydx', dydxOk)
   return (
     <form
       className="flex flex-col gap-2.5 border-b border-rule p-3"
@@ -213,26 +208,43 @@ function Addresses({
           size="lg"
           value={draft.wallet}
           onChange={(event) => setDraft({ ...draft, wallet: event.target.value.trim() })}
+          onBlur={() => setBlurred({ ...blurred, wallet: draft.wallet !== '' })}
           placeholder={fallback.wallet ?? '0x…'}
           spellCheck={false}
           aria-invalid={!walletOk}
+          aria-describedby={walletHinted ? walletHintId : undefined}
         />
       </label>
+      {walletHinted && <AddressHint id={walletHintId}>0x followed by 40 hex characters.</AddressHint>}
       <label className="flex flex-col gap-2.5 text-xs text-level3">
         dYdX address
         <InlineInput
           size="lg"
           value={draft.dydx}
           onChange={(event) => setDraft({ ...draft, dydx: event.target.value.trim() })}
+          onBlur={() => setBlurred({ ...blurred, dydx: draft.dydx !== '' })}
           placeholder={fallback.dydx ?? 'dydx1…'}
           spellCheck={false}
           aria-invalid={!dydxOk}
+          aria-describedby={dydxHinted ? dydxHintId : undefined}
         />
       </label>
+      {dydxHinted && <AddressHint id={dydxHintId}>dydx1 followed by 38 lowercase letters and digits.</AddressHint>}
       <Button look="primary" size="lg" type="submit" disabled={!walletOk || !dydxOk} className="mt-1 font-semibold">
         Read history
       </Button>
     </form>
+  )
+}
+
+function AddressHint({ id, children }: { id: string; children: string }) {
+  return (
+    <span className="flex gap-1.5 text-sm">
+      <ErrorMark />
+      <span id={id} className="min-w-0 text-level1">
+        {children}
+      </span>
+    </span>
   )
 }
 
@@ -299,6 +311,7 @@ function Filters({
   now: number
   set: (patch: Partial<HistorySearch>) => void
 }) {
+  const options = search.market && !markets.includes(search.market) ? [...markets, search.market].sort() : markets
   return (
     <div className="flex min-h-13.5 shrink-0 flex-wrap items-center gap-5 border-b border-rule px-3 py-1.5 text-sm">
       <Segmented
@@ -326,7 +339,7 @@ function Filters({
         <span className="sr-only">Market</span>
         <Select size="filter" value={search.market ?? ''} onChange={(value) => set({ market: value || undefined })}>
           <option value="">All markets</option>
-          {markets.map((market) => (
+          {options.map((market) => (
             <option key={market} value={market}>
               {market}
             </option>
@@ -346,8 +359,16 @@ function Filters({
             </Button>
           ))}
         </div>
-        <DateField label="From" value={search.from} onChange={(from) => set({ from })} />
-        <DateField label="To" value={search.to} onChange={(to) => set({ to })} />
+        <DateField
+          label="From"
+          value={search.from}
+          onChange={(from) => set({ from, to: from && search.to && from > search.to ? undefined : search.to })}
+        />
+        <DateField
+          label="To"
+          value={search.to}
+          onChange={(to) => set({ to, from: to && search.from && search.from > to ? undefined : search.from })}
+        />
       </div>
     </div>
   )

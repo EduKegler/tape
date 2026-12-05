@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-store'
 import { createStore } from '@tanstack/store'
-import type { HistorySearch } from './History'
+import type { HistorySearch } from './history-search'
 
 export const lastHistorySearch = createStore<HistorySearch | null>(null)
 
