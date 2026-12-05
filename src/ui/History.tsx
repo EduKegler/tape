@@ -229,7 +229,7 @@ function Addresses({
           aria-describedby={dydxHinted ? dydxHintId : undefined}
         />
       </label>
-      {dydxHinted && <AddressHint id={dydxHintId}>dydx1 followed by 38 letters and digits.</AddressHint>}
+      {dydxHinted && <AddressHint id={dydxHintId}>dydx1 followed by 38 lowercase letters and digits.</AddressHint>}
       <Button look="primary" size="lg" type="submit" disabled={!walletOk || !dydxOk} className="mt-1 font-semibold">
         Read history
       </Button>

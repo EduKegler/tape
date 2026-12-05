@@ -221,7 +221,7 @@ test('an address in the wrong shape says what shape it needs', async ({ page }) 
 
   await dydx.fill('dydx1abc')
   await expect(dydx).toHaveAttribute('aria-invalid', 'true')
-  await expect(dydx).toHaveAccessibleDescription('dydx1 followed by 38 letters and digits.')
+  await expect(dydx).toHaveAccessibleDescription('dydx1 followed by 38 lowercase letters and digits.')
   await expect(read).toBeDisabled()
   await dydx.fill(HISTORY.dydx.address)
   await expect(dydx).toHaveAccessibleDescription('')
