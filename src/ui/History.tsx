@@ -19,6 +19,7 @@ import { useNow } from './now'
 import { readState } from './panel-state'
 import { PanelStatus } from './PanelStatus'
 import { ReadNote } from './TradeNote'
+import { presets, utcDay } from './history-presets'
 
 const WALLET = /^0x[0-9a-fA-F]{40}$/
 const DYDX_ADDRESS = /^dydx1[0-9a-z]{38}$/
@@ -45,23 +46,10 @@ type Row =
   | { readonly kind: 'funding'; readonly time: number; readonly payment: FundingPayment }
 
 const ROW = 27.625
-const DAY_MS = 86_400_000
 
-const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 const utcTime = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 const money = (value: string) => format(amount(value), 2)
 const readStamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replaceAll(/[-:]/g, '') + 'Z'
-
-function presets(now: number): { label: string; from?: string; to?: string }[] {
-  const year = new Date(now).getUTCFullYear()
-  return [
-    { label: '30d', from: utcDay(now - 29 * DAY_MS) },
-    { label: '90d', from: utcDay(now - 89 * DAY_MS) },
-    { label: 'YTD', from: `${year}-01-01` },
-    { label: String(year - 1), from: `${year - 1}-01-01`, to: `${year - 1}-12-31` },
-    { label: 'All' },
-  ]
-}
 
 export function History({ search, onSearch }: { search: HistorySearch; onSearch: (next: HistorySearch) => void }) {
   const [now] = useState(() => Date.now())
