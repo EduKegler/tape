@@ -38,13 +38,16 @@ test('a spot ticker has no funding or index', async ({ page }) => {
 test("the trade feed lists the newest trade first in the browser's time zone", async ({ page }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const trades = panel(page, 'Trades')
-  await expect(trades.getByText('Loading…')).toBeHidden()
   await expect(trades.getByRole('button').first()).toHaveAccessibleName('Buy 80,589 size 0.00062 at 01:40:06')
+  await expect(trades.getByText('Loading…')).toBeHidden()
 })
 
 test('the depth chart draws the book', async ({ page }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const depth = panel(page, 'Depth').getByRole('img', { name: 'Cumulative order book depth' })
+  // Hyperliquid's l2Book frames are whole 20-level books. In both recorded BTC frames the deepest ask sits 19.5 from the mid,
+  // nearer than the deepest bid: 80595/80596 with asks to 80615 and bids to 80568 (mid 80595.5), and 80608/80609 with 80628 and 80582.
+  await expect(panel(page, 'Depth').getByText('±19.5 from mid', { exact: true })).toBeVisible()
   await expect
     .poll(() =>
       depth.evaluate((canvas: HTMLCanvasElement) =>
@@ -69,6 +72,7 @@ test('changing the interval reloads the candle history for it', async ({ page })
   await history
   await expect(page).toHaveURL(/[?&]interval=1h(&|$)/)
   await expect(chart.getByRole('radio', { name: '1h', exact: true })).toBeChecked()
+  await expect(chart.getByLabel('Latest candle').getByRole('definition')).toHaveCount(4)
   await expect(chart.getByText('Could not load history.')).toBeHidden()
   await expectAccessible(page)
 })

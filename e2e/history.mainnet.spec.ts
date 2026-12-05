@@ -122,7 +122,32 @@ test('History read again from the header shows a fill made after the first read,
   ])
   expect(download.suggestedFilename()).toMatch(new RegExp(`-read-\\d{8}T${stamp}Z\\.csv$`))
   const csv = readFileSync(await download.path(), 'utf8')
+  const [header] = csv.split('\r\n')
+  // The column contract in docs/history-csv.md.
+  expect(header).toBe(
+    'time_utc,timestamp_ms,venue,network,account,type,market,side,size,price,notional,fee,asset,realized_pnl,realized_pnl_source,funding,funding_rate,liquidation,venue_id',
+  )
   expect(csv).toContain(',sell,0.7,94.112,65.8784,0.130708,USDC,1.234,venue,,,false,900000000000001')
+})
+
+test('the CSV holds only what the filters show', async ({ page }) => {
+  await openHistory(page, {})
+  await expect(
+    panel(page, 'Accounts')
+      .locator('[data-history-venue="hyperliquid"]')
+      .getByText(`${recordedFills().length} fills`, { exact: false }),
+  ).toBeVisible()
+  await page.getByRole('radiogroup', { name: 'Venue' }).getByRole('radio', { name: 'Hyperliquid' }).click()
+  await page.getByRole('radiogroup', { name: 'Type' }).getByRole('radio', { name: 'Fills' }).click()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    rows(page).getByRole('button', { name: 'Export CSV' }).click(),
+  ])
+  const [, ...lines] = readFileSync(await download.path(), 'utf8').split('\r\n')
+  const cells = lines.map((line) => line.split(','))
+  expect(new Set(cells.map((cell) => cell[2]))).toEqual(new Set(['hyperliquid']))
+  expect(new Set(cells.map((cell) => cell[5]))).toEqual(new Set(['fill']))
+  expect(lines).toHaveLength(recordedFills().length)
 })
 
 test('a read again that fails leaves that venue out of the totals instead of showing its earlier read as current', async ({

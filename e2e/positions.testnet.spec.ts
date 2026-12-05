@@ -143,11 +143,13 @@ test('an armed take profit moves five ticks per arrow and goes out as a modify',
 
 test('Escape closes the ruler and gives focus back to its trigger', async ({ page, wallet: _wallet }) => {
   const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  const trigger = account.getByRole('button', { name: 'Close', exact: true })
+  const trigger = account.getByRole('button', { name: 'Add TP/SL to BTC' })
   await trigger.click()
-  await expect(page.getByRole('dialog', { name: /^BTC Long/ })).toBeVisible()
+  const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+  await expect(ruler).toBeVisible()
+  await expect(ruler.getByRole('slider', { name: 'Take profit' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: /^BTC Long/ })).toHaveCount(0)
+  await expect(ruler).toHaveCount(0)
   await expect(trigger).toBeFocused()
   expect(writes(hyperliquid.sent)).toEqual([])
 })
