@@ -124,3 +124,22 @@ test('History read again from the header shows a fill made after the first read,
   const csv = readFileSync(await download.path(), 'utf8')
   expect(csv).toContain(',sell,0.7,94.112,65.8784,0.130708,USDC,1.234,venue,,,false,900000000000001')
 })
+
+test('a read again that fails leaves that venue out of the totals instead of showing its earlier read as current', async ({
+  page,
+}) => {
+  await openHistory(page, {})
+  const hyperliquid = panel(page, 'Accounts').locator('[data-history-venue="hyperliquid"]')
+  await expect(hyperliquid.getByText(`${recordedFills().length} fills`, { exact: false })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Back to trading' }).click()
+  await expect(panel(page, 'Order book').getByText(/^Spread .* bps$/)).toBeVisible()
+  await page.route(HOSTS.hyperliquid, (route) => route.abort('timedout'))
+  await page.getByRole('banner').getByRole('link', { name: 'History' }).click()
+
+  await expect(hyperliquid.getByRole('alert')).toHaveText(
+    'Could not read Hyperliquid history. The venue did not answer. Retry',
+  )
+  await expect(totals(page).getByText('Could not read Hyperliquid. These totals leave it out.')).toBeVisible()
+  await expect(totals(page).getByRole('row', { name: /^Hyperliquid / })).toHaveCount(0)
+})
