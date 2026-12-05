@@ -1,10 +1,4 @@
-import type { Locator } from '@playwright/test'
-import { expect, expectAccessible, openMarket, panel, test } from './fixtures'
-
-const rowPrices = async (book: Locator) =>
-  [...(await book.ariaSnapshot()).matchAll(/button "(?:Bid|Ask) ([\d,.]+) /g)].map((match) =>
-    Number(match[1]?.replaceAll(',', '')),
-  )
+import { expect, expectAccessible, openMarket, panel, rowPrices, test } from './fixtures'
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })
@@ -71,4 +65,43 @@ test('the book and the trades are one Tab stop each, and the arrows walk their r
   await expect(panel(page, 'Order ticket').getByRole('textbox', { name: 'Price (USDC)' })).toHaveValue(
     price!.replaceAll(',', ''),
   )
+})
+
+test('Enter on a trade row puts its price into the ticket', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const book = panel(page, 'Order book')
+  const trades = panel(page, 'Trades').getByRole('button')
+  await book.getByRole('button', { name: /^Bid / }).last().focus()
+  await page.keyboard.press('Tab')
+  await expect(trades.first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(trades.nth(1)).toBeFocused()
+  const price = /^(?:Buy|Sell) ([\d,.]+)/.exec((await trades.nth(1).textContent()) ?? '')?.[1]
+  await page.keyboard.press('Enter')
+  await expect(panel(page, 'Order ticket').getByRole('textbox', { name: 'Price (USDC)' })).toHaveValue(
+    price!.replaceAll(',', ''),
+  )
+})
+
+test('clicking an ask puts its price into the ticket and keeps the side', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const ticket = panel(page, 'Order ticket')
+  await panel(page, 'Order book')
+    .getByRole('button', { name: /^Ask 80,596 / })
+    .click()
+  await expect(ticket.getByRole('textbox', { name: 'Price (USDC)' })).toHaveValue('80596')
+  await expect(ticket.getByRole('button', { name: 'Buy / Long', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test("a Binance book row changes nothing, and its price never reaches another venue's ticket", async ({ page }) => {
+  await openMarket(page, '/binance/BTC?interval=1m')
+  const ticket = panel(page, 'Order ticket')
+  await panel(page, 'Order book').getByRole('button', { name: /^Bid / }).first().click()
+  await expect(ticket.getByRole('textbox')).toHaveCount(0)
+  await page
+    .getByRole('navigation', { name: 'Venue' })
+    .getByRole('link', { name: /^Hyperliquid/ })
+    .click()
+  await expect(page).toHaveURL(/\/hyperliquid\/BTC/)
+  await expect(ticket.getByRole('textbox', { name: 'Price (USDC)' })).toHaveValue('')
 })

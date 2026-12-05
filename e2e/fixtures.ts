@@ -79,6 +79,11 @@ export const test = base.extend<{
 export const panel = (page: Page, title: string) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 
+export const rowPrices = async (book: Locator) =>
+  [...(await book.ariaSnapshot()).matchAll(/button "(?:Bid|Ask) ([\d,.]+) /g)].map((match) =>
+    Number(match[1]?.replaceAll(',', '')),
+  )
+
 export async function openMarket(page: Page, path: string) {
   await page.goto(path)
   await expect(panel(page, 'Order book').getByText(/^Spread .* bps$/)).toBeVisible()

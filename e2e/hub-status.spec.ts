@@ -98,6 +98,12 @@ test("a panel says the hub could not read the market's rules instead of loading 
   await expectAccessible(page)
 })
 
+test('the book says how old it is when a live socket goes quiet', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await page.clock.fastForward(20_000)
+  await expect(panel(page, 'Order book').getByText(/^No updates · 2\d s old$/)).toBeVisible()
+})
+
 test('a second tab shares the hub and its sockets', async ({ page, context }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const second = await openTab(context, '/hyperliquid/BTC')
@@ -139,7 +145,9 @@ test('a dedicated hub counts only its own tab and stays out of the shared one', 
   await expectAccessible(page)
 })
 
-test('with every socket down the status bar says prices are frozen, in its own height', async ({ page }) => {
+test('with every socket down the status bar says prices are frozen, in its own height, and a panel says Offline with its age', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const box = () => footer(page).boundingBox()
@@ -152,6 +160,7 @@ test('with every socket down the status bar says prices are frozen, in its own h
     ),
   ).toBeVisible()
   expect(await box()).toEqual(live)
+  await expect(panel(page, 'Order book').getByText(/^Offline · \d+ s old$/)).toBeVisible()
   await expect(page.locator('[data-lifting]')).toHaveCount(0)
   await expectAccessible(page)
 })
