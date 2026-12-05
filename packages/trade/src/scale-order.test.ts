@@ -93,8 +93,22 @@ describe('scale order', () => {
 
 describe('scale order lookup', () => {
   it('calls a scale order absent when no leg is on the venue, with the first reason', () => {
-    const absent = { kind: 'absent', detail: 'unknownOid' } as const
-    expect(lookupSummary([absent, absent])).toEqual({ kind: 'absent', detail: 'None of the 2 orders. unknownOid' })
+    const absent = { kind: 'absent', detail: 'unknownOid', mayLag: false } as const
+    expect(lookupSummary([absent, absent])).toEqual({
+      kind: 'absent',
+      detail: 'None of the 2 orders. unknownOid',
+      mayLag: false,
+    })
+  })
+
+  it('calls a scale order absence one that may lag when any leg was read from a copy that may lag', () => {
+    const lagging = { kind: 'absent', detail: 'Not in the indexer yet', mayLag: true } as const
+    const sure = { kind: 'absent', detail: 'unknownOid', mayLag: false } as const
+    expect(lookupSummary([sure, lagging])).toEqual({
+      kind: 'absent',
+      detail: 'None of the 2 orders. unknownOid',
+      mayLag: true,
+    })
   })
 })
 

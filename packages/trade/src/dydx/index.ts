@@ -540,8 +540,9 @@ async function lookup(ctx: VenueContext, sent: SentOrders): Promise<OrderLookup>
       z.array(z.object({ clientId: z.string(), status: z.string() })),
     )
   } catch (error) {
+    // The dYdX indexer trails the chain, so missing there is not missing on chain.
     if (error instanceof TradeFailure && error.error.kind === 'rejected')
-      return { kind: 'absent', detail: 'The dYdX indexer has no account for this address' }
+      return { kind: 'absent', detail: 'The dYdX indexer has no account for this address', mayLag: true }
     throw error
   }
   return lookupSummary(
@@ -549,7 +550,7 @@ async function lookup(ctx: VenueContext, sent: SentOrders): Promise<OrderLookup>
       const hit = orders.find((order) => order.clientId === String(clientIdOf(cloid)))
       return hit
         ? { kind: 'found', detail: `Order ${hit.status.toLowerCase()}` }
-        : { kind: 'absent', detail: 'Not in the dYdX indexer yet. It can lag the chain by a few blocks.' }
+        : { kind: 'absent', detail: 'Not in the dYdX indexer yet. It can lag the chain by a few blocks.', mayLag: true }
     }),
   )
 }

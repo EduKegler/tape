@@ -82,5 +82,9 @@ export function lookupSummary(results: readonly OrderLookup[]): OrderLookup {
   const found = results.filter((result) => result.kind === 'found').length
   return found > 0
     ? { kind: 'found', detail: `${found} of ${results.length} orders on the venue` }
-    : { kind: 'absent', detail: `None of the ${results.length} orders. ${first?.detail ?? ''}`.trim() }
+    : {
+        kind: 'absent',
+        detail: `None of the ${results.length} orders. ${first?.detail ?? ''}`.trim(),
+        mayLag: results.some((result) => result.kind === 'absent' && result.mayLag),
+      }
 }

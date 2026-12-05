@@ -55,6 +55,8 @@ import { Button, Checkbox, Input, Select } from './primitives'
 import { marketQuery } from './queries'
 import { OrderNote, TradeNote } from './TradeNote'
 import { proposedPrice, SLIPPAGE_STEPS, slippageBps } from './ticket-store'
+import { HOLDS, PHASE_LABEL, phaseOf } from './ticket-phase'
+import type { Phase } from './ticket-phase'
 
 const plain = (px: string | undefined) => (px ? px.replaceAll(',', '') : '')
 type Kind = 'limit' | 'market' | 'scale' | 'trailing'
@@ -689,6 +691,7 @@ function TicketForm({
                   side={side}
                   base={spec.base}
                   phase={phaseOf(last, sent, draftOf(values))}
+                  onAskAgain={last.lookup?.askAgain ?? null}
                   canSubmit={canSubmit && canSend}
                   fix={invalid ? fixText(invalid, values.takeProfits.length) : null}
                 />
@@ -817,22 +820,6 @@ function fixText(invalid: string, takeProfits: number): string {
   return `Fix ${labels.join(' and ').toLowerCase()} to send.`
 }
 
-type Phase = 'idle' | 'sending' | 'checking' | 'found' | 'resend'
-const HOLDS: ReadonlySet<Phase> = new Set(['sending', 'checking', 'found'])
-const PHASE_LABEL: Partial<Record<Phase, string>> = {
-  sending: 'Sending…',
-  checking: 'Checking the venue…',
-  found: 'The venue has this order',
-}
-
-function phaseOf(last: ReturnType<typeof useTradeCommands>['last'], sent: string | null, draft: string): Phase {
-  if (last.pending) return 'sending'
-  if (last.command?.kind !== 'place' || last.error?.kind !== 'unknown-outcome') return 'idle'
-  if (last.lookup?.pending) return 'checking'
-  if (sent !== draft) return 'idle'
-  return last.lookup?.result?.kind === 'found' ? 'found' : 'resend'
-}
-
 function SubmitArea({
   session,
   side,
@@ -841,6 +828,7 @@ function SubmitArea({
   canSubmit,
   fix,
   summary,
+  onAskAgain,
 }: {
   summary: string
   session: SendingSession
@@ -849,6 +837,7 @@ function SubmitArea({
   phase: Phase
   canSubmit: boolean
   fix: string | null
+  onAskAgain: (() => void) | null
 }) {
   const fixId = useId()
   const summaryId = useId()
@@ -864,7 +853,11 @@ function SubmitArea({
           {fix}
         </p>
       )}
-      {phase === 'resend' ? (
+      {phase === 'unanswered' ? (
+        <Button look="secondary" size="lg" type="button" disabled={!onAskAgain} onClick={onAskAgain ?? undefined}>
+          Ask again
+        </Button>
+      ) : phase === 'resend' ? (
         <Button look="secondary" size="lg" type="submit" disabled={!canSubmit} aria-describedby={why}>
           Send again: {label}
         </Button>

@@ -672,6 +672,70 @@ test('when the venue has a timed out order, resend holds until the trader change
   expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
 })
 
+test('a timed out order whose lookup fails holds the resend, and Ask again asks the venue once more', async ({
+  page,
+  wallet: _wallet,
+  consoleErrors,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  hyperliquid.exchange = () => ({ abort: 'timedout' })
+  const asked: string[] = []
+  hyperliquid.orderStatus = (cloid) => {
+    asked.push(cloid)
+    return {}
+  }
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+
+  const alert = ticket.getByRole('alert')
+  await expect(alert).toContainText('Could not ask the venue about this order. The venue did not answer.')
+  await expect(alert).not.toContainText('Nothing was sent')
+  await expect(ticket.getByRole('button', { name: /^Send again/ })).toHaveCount(0)
+  await ticket.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit())
+  expect(orders(hyperliquid.sent)).toHaveLength(1)
+  await expectAccessible(page)
+
+  hyperliquid.orderStatus = (cloid) => {
+    asked.push(cloid)
+    return UNKNOWN_OID
+  }
+  await ticket.getByRole('button', { name: 'Ask again' }).click()
+  await expect.poll(() => asked).toHaveLength(2)
+  await expect(alert).toContainText('The venue does not show this order. Hyperliquid answered unknownOid')
+  await expect(ticket.getByRole('button', { name: 'Send again: Buy / Long BTC' })).toBeEnabled()
+  expect(orders(hyperliquid.sent)).toHaveLength(1)
+  expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
+})
+
+test('a timed out order whose lookup keeps failing keeps holding the resend after each Ask again', async ({
+  page,
+  wallet: _wallet,
+  consoleErrors,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  hyperliquid.exchange = () => ({ abort: 'timedout' })
+  const asked: string[] = []
+  hyperliquid.orderStatus = (cloid) => {
+    asked.push(cloid)
+    return {}
+  }
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+
+  const alert = ticket.getByRole('alert')
+  const askAgain = ticket.getByRole('button', { name: 'Ask again' })
+  await expect(alert).toContainText('Could not ask the venue about this order. The venue did not answer.')
+  await askAgain.click()
+  await expect.poll(() => asked).toHaveLength(2)
+  await expect(alert).toContainText('Could not ask the venue about this order. The venue did not answer.')
+  await expect(askAgain).toBeEnabled()
+  await expect(ticket.getByRole('button', { name: /^Send again/ })).toHaveCount(0)
+  expect(orders(hyperliquid.sent)).toHaveLength(1)
+  expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
+})
+
 test('an order clicked offline fails at once and is not sent again when the network returns', async ({
   page,
   context,

@@ -179,9 +179,13 @@ export function sentOrders(command: Command, sentAt = Date.now()): SentOrders | 
   }
 }
 
-/** What the venue says about an order whose send had no answer. `absent` is the venue's own reply, not a timeout. */
+/**
+ * What the venue says about an order whose send had no answer. `absent` is the venue's own reply, not a timeout.
+ * `mayLag` is true when the venue answered from a copy that trails its own state, so the order may still show.
+ */
 export type OrderLookup =
-  { readonly kind: 'found'; readonly detail: string } | { readonly kind: 'absent'; readonly detail: string }
+  | { readonly kind: 'found'; readonly detail: string }
+  | { readonly kind: 'absent'; readonly detail: string; readonly mayLag: boolean }
 
 /** One close of a close-all. An unknown-outcome error is found afterwards through `sent`. */
 export type CloseRow = { readonly symbol: string; readonly sent: SentOrders } & (

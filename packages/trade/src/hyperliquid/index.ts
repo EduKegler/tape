@@ -529,7 +529,7 @@ async function findTrailing(
   )
   return found
     ? { kind: 'found', detail: `Trailing stop ${found.order.oid} ${found.status}` }
-    : { kind: 'absent', detail: 'Hyperliquid lists no trailing stop like it since it was sent' }
+    : { kind: 'absent', detail: 'Hyperliquid lists no trailing stop like it since it was sent', mayLag: false }
 }
 
 /** Orders belong to the owner, whichever agent signed them, and `orderStatus` takes the cloid as the oid. */
@@ -542,7 +542,7 @@ async function lookup(ctx: VenueContext, sent: SentOrders): Promise<OrderLookup>
     replies.map((reply) =>
       reply.status === 'order' && reply.order
         ? { kind: 'found', detail: `Order ${reply.order.status}` }
-        : { kind: 'absent', detail: `Hyperliquid answered ${reply.status}` },
+        : { kind: 'absent', detail: `Hyperliquid answered ${reply.status}`, mayLag: false },
     ),
   )
 }
