@@ -13,7 +13,7 @@ import type { StreamTarget, VenueAdapter, VenueEvent } from '@tape/venues/types'
 import { projectBook, projectCandle, projectCompare, projectDepth, projectTrades } from '#/core/project'
 import type { MarketView } from '#/core/project'
 import { parseTabMessage } from '#/core/protocol'
-import type { HubMode, HubStats, HubToTab } from '#/core/protocol'
+import type { HubMode, HubStats, HubToTab, ReadError } from '#/core/protocol'
 import { deriveStreams, marketsFor, topicKey } from '#/core/topics'
 import type { Frame, FrameStatus, Topic, TopicKey } from '#/core/topics'
 import type { ExceptionEvent } from '#/analytics/exception'
@@ -112,6 +112,7 @@ export function createHub(deps: HubDeps): Hub {
   const venues = fromKeys(VENUE_IDS, initialVenue)
   let lastWanted: ReadonlyMap<StreamKey, number> = new Map()
   let streams: ReadonlySet<StreamKey> = new Set()
+  const readErrors = new Map<MarketKey, ReadError['read']>()
   let messages = 0
   let framesPosted = 0
   let reconcileQueued = false
@@ -257,16 +258,18 @@ export function createHub(deps: HubDeps): Hub {
     const waiting = () => state.sync.phase === 'awaiting-snapshot' && state.sync.epoch === epoch
     venueState.adapter.book
       .fetchSnapshot(spec, deps.fetch, AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS))
-      .then((snap) =>
+      .then((snap) => {
+        readErrors.delete(state.key)
         feedBook(state, {
           kind: 'rest-snapshot',
           epoch,
           lastUpdateId: snap.lastUpdateId,
           bids: toLevels(snap.bids, spec),
           asks: toLevels(snap.asks, spec),
-        }),
-      )
+        })
+      })
       .catch(() => {
+        readErrors.set(state.key, 'book')
         if (waiting()) setTimeout(() => waiting() && feedBook(state, { kind: 'reset', reason: 'corrupt' }), 2000)
       })
   }
@@ -418,10 +421,12 @@ export function createHub(deps: HubDeps): Hub {
         venueState.specs.set(key, spec)
         if (spec) venueState.bySymbol.set(spec.venueSymbol, key)
         venueState.specReads.delete(key)
+        readErrors.delete(key)
         reconcile()
       })
       .catch(() => {
         venueState.specReads.set(key, deps.now() + SPEC_RETRY_MS)
+        readErrors.set(key, 'market')
         flush()
       })
   }
@@ -435,7 +440,9 @@ export function createHub(deps: HubDeps): Hub {
     streams = derived.streams
     lastWanted = derived.lastWanted
     for (const key of topics.keys()) if (![...tabs.values()].some((tab) => tab.wants.has(key))) topics.delete(key)
-    for (const stream of streams) ensureSpec(parseStreamKey(stream).market)
+    const wantedMarkets = new Set([...streams].map((stream) => parseStreamKey(stream).market))
+    for (const key of readErrors.keys()) if (!wantedMarkets.has(key)) readErrors.delete(key)
+    for (const key of wantedMarkets) ensureSpec(key)
     for (const venue of VENUE_IDS) stepVenue(venue, { e: 'tick' })
     flush()
   }
@@ -475,6 +482,7 @@ export function createHub(deps: HubDeps): Hub {
       wantedVenues: VENUE_IDS.filter((id) => desiredFor(id).size > 0).length,
       messagesPerSecond: messages - lastMessages,
       framesPerSecond: framesPosted - lastFrames,
+      readErrors: [...readErrors].map(([failedMarket, read]) => ({ market: failedMarket, read })),
     }
     lastMessages = messages
     lastFrames = framesPosted

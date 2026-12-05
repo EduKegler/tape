@@ -23,4 +23,6 @@ export interface Command {
   loop?: boolean
   drop?: VenueId
   restore?: VenueId
+  failRecording?: string
+  serveRecording?: string
 }

@@ -6,7 +6,7 @@ import type { Topic } from '#/core/topics'
 import { VENUES } from '#/site'
 import { ErrorMark } from './ErrorMark'
 import { useNow } from './now'
-import { STALE_AFTER_MS, panelState } from './panel-state'
+import { STALE_AFTER_MS, panelState, readErrorText } from './panel-state'
 import type { PanelState } from './panel-state'
 import { Button } from './primitives'
 
@@ -58,15 +58,22 @@ export function TopicStatus({
   })
   const liveAt = live?.key === key ? live.at : null
   const now = useNow(liveAt !== null && (ageLimit || status !== 'live'))
-  const sockets = useHubStats()?.sockets ?? null
+  const stats = useHubStats()
+  const sockets = stats?.sockets ?? null
+  const source = topic.kind === 'compare' ? 'the venues' : VENUES[splitMarketKey(topic.market).venue].label
+  const failedRead =
+    topic.kind === 'compare'
+      ? undefined
+      : (stats?.readErrors ?? []).find((readError) => readError.market === topic.market)
   const state = panelState({
     status,
     liveAt,
     now,
     sockets,
     error,
-    source: topic.kind === 'compare' ? 'the venues' : VENUES[splitMarketKey(topic.market).venue].label,
+    readError: failedRead ? readErrorText : null,
+    source,
     staleAfterMs: ageLimit ? STALE_AFTER_MS : null,
   })
-  return <PanelStatus state={state} onRetry={onRetry} />
+  return <PanelStatus state={state} onRetry={error ? onRetry : undefined} />
 }
