@@ -4,7 +4,7 @@ import { priceTick } from '@tape/core/market'
 import type { MarketSpec } from '@tape/core/market'
 import { checkPrice } from '@tape/trade/intent'
 import { moveIntent, nearestTick } from '@tape/trade/position'
-import { checkProtect, protectIntent } from '@tape/trade/protect'
+import { checkProtect, moveLegIntent } from '@tape/trade/protect'
 import type { ExitWish } from '@tape/trade/protect'
 import type { AccountRef, Capabilities, OpenOrder, Position } from '@tape/trade/types'
 import { useTradeCommands } from '#/trade/hooks'
@@ -83,13 +83,9 @@ export function MovePanel({
   const short = exit ? exit.kind.toUpperCase() : order.side === 'buy' ? 'Buy' : 'Sell'
   const send = () => {
     if (exit && position) {
-      const wish: ExitWish = { kind: 'set', px: parsePx(price, spec.scale) }
       run({
         kind: 'protect',
-        intent: protectIntent(spec, position, orders, caps, {
-          takeProfit: exit.kind === 'tp' ? wish : { kind: 'keep' },
-          stopLoss: exit.kind === 'sl' ? wish : { kind: 'keep' },
-        }),
+        intent: moveLegIntent(spec, position, { ref: order.ref, size: order.size, exit }, parsePx(price, spec.scale)),
       })
     } else if (built?.ok) run({ kind: 'modify', order: order.ref, intent: built.intent })
   }
