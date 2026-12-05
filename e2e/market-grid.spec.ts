@@ -83,3 +83,29 @@ test('every panel title bar keeps one height while a panel says a read failed or
   await expect(book.getByText(/^Reconnecting · \d+ s old$/)).toBeVisible()
   expect(new Set(await barHeights(page)).size).toBe(1)
 })
+
+test('when Hyperliquid reads fail, the chart, the ticker and the ticket each say what they could not load, and Retry loads it', async ({
+  page,
+}) => {
+  let failing = true
+  // page.route sees the page's own reads. The hub's reads run in its SharedWorker, which the e2e build feeds from the replay.
+  await page.route('**/info', (route) => (failing ? failRead(route) : route.fallback()))
+  await page.goto('/hyperliquid/BTC?interval=1m')
+  await expect(panel(page, 'Order book').getByText(/^Spread .* bps$/)).toBeVisible()
+  const chart = panel(page, 'Chart')
+  const ticker = page.getByRole('banner')
+  await expect(chart.getByText('Could not load history.')).toBeVisible()
+  await expect(ticker.getByText('Could not load 24h stats.')).toBeVisible()
+  const ticket = panel(page, 'Order ticket')
+  await expect(ticket.getByText('Could not load market rules.')).toBeVisible()
+
+  failing = false
+  await chart.getByRole('button', { name: 'Retry' }).click()
+  await expect(chart.getByText('Could not load history.')).toHaveCount(0)
+  await ticket.getByRole('button', { name: 'Retry' }).click()
+  await expect(ticket.getByText('Could not load market rules.')).toHaveCount(0)
+  await expect(chart.getByLabel('Latest candle')).toBeVisible()
+  await ticker.getByRole('button', { name: 'Retry' }).click()
+  await expect(ticker.getByText('Could not load 24h stats.')).toHaveCount(0)
+  await expect(ticker.getByRole('definition').nth(1)).toHaveText('-0.40%')
+})
