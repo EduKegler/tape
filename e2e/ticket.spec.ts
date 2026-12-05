@@ -64,6 +64,21 @@ test('the ticket starts as a limit buy', async ({ page }) => {
   await expectAccessible(page)
 })
 
+test('the order type group is one Tab stop and the arrows change the type', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const types = ticketOf(page).getByRole('radiogroup', { name: 'Order type' })
+  const limit = types.getByRole('radio', { name: 'Limit', exact: true })
+  const market = types.getByRole('radio', { name: 'Market', exact: true })
+  await limit.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(market).toBeFocused()
+  await expect(market).toBeChecked()
+  await page.keyboard.press('ArrowLeft')
+  await expect(limit).toBeChecked()
+  await page.keyboard.press('Tab')
+  await expect(types.locator(':focus')).toHaveCount(0)
+})
+
 test('the ticket refuses a price with more decimals than the market has', async ({ page }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const size = ticketOf(page).getByRole('textbox', { name: 'Size (BTC)' })

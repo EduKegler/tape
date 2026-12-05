@@ -14,20 +14,22 @@ export function PanelStatus({ state, onRetry }: { state: PanelState; onRetry?: (
   return (
     <span className="flex min-w-0 items-baseline gap-2 text-xs/tight whitespace-nowrap">
       <span
-        aria-live="polite"
         data-panel-state={state.data}
         data-connection={state.connection}
         className={state.data === 'error' ? 'text-err' : state.data === 'stale' ? 'text-warn' : 'text-level3'}
       >
-        {state.text && (
-          <span
-            key={`${state.data} ${state.connection}`}
-            className="inline-flex items-center gap-1 motion-safe:animate-fade-in"
-          >
-            {state.data === 'error' && <ErrorMark className="size-3 shrink-0" />}
-            {state.text}
-          </span>
-        )}
+        <span aria-live="polite">
+          {state.text && (
+            <span
+              key={`${state.data} ${state.connection}`}
+              className="inline-flex items-center gap-1 motion-safe:animate-fade-in"
+            >
+              {state.data === 'error' && <ErrorMark className="size-3 shrink-0" />}
+              {state.text}
+            </span>
+          )}
+        </span>
+        {state.age && ` · ${state.age}`}
       </span>
       {state.data === 'error' && onRetry && (
         <Button look="link" onClick={onRetry}>
