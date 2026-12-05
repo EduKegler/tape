@@ -169,3 +169,46 @@ test('the address chip opens a small panel that asks before it disconnects', asy
   await expect(banner.getByRole('button', { name: 'Connect', exact: true })).toBeFocused()
   await expect(chip).toHaveCount(0)
 })
+
+test('a wallet that will not disconnect brings the panel back and says so', async ({ page, wallet: _wallet }) => {
+  await fakeChains(page, 'mainnet')
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const banner = page.getByRole('banner')
+  await connectWallet(page, banner.getByRole('button', { name: 'Connect', exact: true }))
+  // wagmi's injected connector swallows a failed wallet_revokePermissions; only removing its listeners can throw.
+  await page.evaluate(() => {
+    const provider = (window as unknown as { ethereum: { removeListener: unknown; keep?: unknown } }).ethereum
+    provider.keep = provider.removeListener
+    provider.removeListener = () => {
+      throw new Error('The wallet would not let go')
+    }
+  })
+  const chip = banner.getByRole('button', { name: ALICE })
+  await chip.click()
+  const dialog = page.getByRole('dialog', { name: 'Disconnect this wallet?' })
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText(
+    `Tape could not disconnect ${TEST_WALLET}. Try again, or disconnect it in the wallet.`,
+  )
+  await settled(page)
+  const opacity = () =>
+    dialog.evaluate((node) => {
+      let shown = 1
+      for (let element: Element | null = node; element; element = element.parentElement)
+        shown *= Number(getComputedStyle(element).opacity)
+      return shown
+    })
+  await expect.poll(opacity).toBe(1)
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(chip).toBeFocused()
+
+  await page.evaluate(() => {
+    const provider = (window as unknown as { ethereum: { removeListener: unknown; keep: unknown } }).ethereum
+    provider.removeListener = provider.keep
+  })
+  await chip.click()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(chip).toHaveCount(0)
+})
