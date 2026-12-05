@@ -266,6 +266,1345 @@
           }
         }
       ]
+    },
+    "fill": {
+      "exchanges": [
+        {
+          "method": "POST",
+          "url": "https://testnet-api.orderly.org/v1/order",
+          "request": {
+            "symbol": "PERP_BTC_USDC",
+            "client_order_id": "0x83a5bbf56a91331c09c6d590f077b2e6",
+            "order_type": "IOC",
+            "order_price": 43367.2,
+            "order_quantity": 0.0004,
+            "side": "BUY",
+            "reduce_only": false
+          },
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "order_id": 4007244500,
+              "client_order_id": "0x83a5bbf56a91331c09c6d590f077b2e6",
+              "order_type": "IOC",
+              "order_price": 43367.2,
+              "order_quantity": 0.0004,
+              "order_amount": null
+            },
+            "timestamp": 1796512097960
+          }
+        }
+      ]
+    },
+    "rest": {
+      "exchanges": [
+        {
+          "method": "POST",
+          "url": "https://testnet-api.orderly.org/v1/order",
+          "request": {
+            "symbol": "PERP_BTC_USDC",
+            "client_order_id": "0xcafce96c72c0232bad3bfe7f9939c15a",
+            "order_type": "LIMIT",
+            "order_price": 30055.7,
+            "order_quantity": 0.0004,
+            "side": "BUY",
+            "reduce_only": false
+          },
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "order_id": 4007244501,
+              "client_order_id": "0xcafce96c72c0232bad3bfe7f9939c15a",
+              "order_type": "LIMIT",
+              "order_price": 30055.7,
+              "order_quantity": 0.0004,
+              "order_amount": null
+            },
+            "timestamp": 1796512098265
+          }
+        }
+      ]
+    },
+    "accountOpen": {
+      "exchanges": [
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/positions",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "margin_ratio": 58.221,
+              "initial_margin_ratio": 0.1,
+              "maintenance_margin_ratio": 0.006,
+              "open_margin_ratio": 29.1105,
+              "current_margin_ratio_with_orders": 29.1105,
+              "initial_margin_ratio_with_orders": 0.1,
+              "maintenance_margin_ratio_with_orders": 0.006,
+              "total_collateral_value": 999.929409,
+              "free_collateral": 996.494465,
+              "account_value": 999.929409,
+              "rows": [
+                {
+                  "symbol": "PERP_BTC_USDC",
+                  "position_qty": 0.0004,
+                  "cost_position": 17.245311,
+                  "last_sum_unitary_funding": 42839.7,
+                  "pending_long_qty": 0.0004,
+                  "pending_short_qty": 0,
+                  "settle_price": 43113.2775,
+                  "average_open_price": 42939.3,
+                  "unsettled_pnl": -0.070591,
+                  "mark_price": 42936.8,
+                  "est_liq_price": 0,
+                  "timestamp": 1796512098171,
+                  "seq": 1796512098271773000,
+                  "updated_time": 1796512098365,
+                  "leverage": 10,
+                  "margin_mode": "CROSS",
+                  "margin": 0,
+                  "accrued_funding_fee": 0,
+                  "imr": 0.1,
+                  "mmr": 0.006,
+                  "IMR_withdraw_orders": 0.1,
+                  "MMR_with_orders": 0.006,
+                  "pnl_24_h": 0.017753,
+                  "fee_24_h": 0.087344
+                }
+              ],
+              "total_pnl_24_h": 0.017753
+            },
+            "timestamp": 1796512098587
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/algo/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [],
+              "meta": {
+                "total": 0,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512098594
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/trades?size=20",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "id": 10394699818,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017176,
+                  "side": "BUY",
+                  "executed_timestamp": 1796512098112,
+                  "order_id": 4007244500,
+                  "executed_price": 42939.3,
+                  "executed_quantity": 0.0004,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796512098112080100,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699817,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017574,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511948793,
+                  "order_id": 4007244487,
+                  "executed_price": 42862.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0.021894,
+                  "match_id": 1796511948794003500,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699816,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017552,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511845644,
+                  "order_id": 4007244474,
+                  "executed_price": 42808.7,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511845644304000,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699815,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017519,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511646013,
+                  "order_id": 4007244460,
+                  "executed_price": 42728,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": -0.004141,
+                  "match_id": 1796511646013649400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699814,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017523,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511642764,
+                  "order_id": 4007244458,
+                  "executed_price": 42738.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511642764529400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                }
+              ],
+              "meta": {
+                "total": 5,
+                "records_per_page": 20,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512098595
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "symbol": "PERP_BTC_USDC",
+                  "status": "NEW",
+                  "side": "BUY",
+                  "order_id": 4007244501,
+                  "user_id": 300590,
+                  "price": 30055.7,
+                  "type": "LIMIT",
+                  "quantity": 0.0004,
+                  "amount": null,
+                  "visible": 0.0004,
+                  "visible_quantity": 0.0004,
+                  "executed": 0,
+                  "total_executed_quantity": 0,
+                  "total_fee": 0,
+                  "fee_asset": "USDC",
+                  "client_order_id": "0xcafce96c72c0232bad3bfe7f9939c15a",
+                  "created_time": 1796512098263,
+                  "updated_time": 1796512098378,
+                  "average_executed_price": null,
+                  "reduce_only": false,
+                  "order_tag": null,
+                  "realized_pnl": 0,
+                  "margin_mode": "CROSS"
+                }
+              ],
+              "meta": {
+                "total": 1,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512098595
+          }
+        }
+      ]
+    },
+    "takeProfit": {
+      "exchanges": [
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/algo/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [],
+              "meta": {
+                "total": 0,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512099222
+          }
+        },
+        {
+          "method": "POST",
+          "url": "https://testnet-api.orderly.org/v1/algo/order",
+          "request": {
+            "symbol": "PERP_BTC_USDC",
+            "client_order_id": "0x3f0f57e63d4af0e869b10c1b9dea025a",
+            "algo_type": "POSITIONAL_TP_SL",
+            "trigger_price_type": "MARK_PRICE",
+            "child_orders": [
+              {
+                "symbol": "PERP_BTC_USDC",
+                "algo_type": "TAKE_PROFIT",
+                "side": "SELL",
+                "type": "CLOSE_POSITION",
+                "trigger_price": 90000,
+                "trigger_price_type": "MARK_PRICE",
+                "reduce_only": true
+              }
+            ]
+          },
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "order_id": 92801129,
+                  "client_order_id": "0x3f0f57e63d4af0e869b10c1b9dea025a",
+                  "algo_type": "POSITIONAL_TP_SL",
+                  "order_quantity": 0
+                },
+                {
+                  "order_id": 92801130,
+                  "client_order_id": null,
+                  "algo_type": "TAKE_PROFIT",
+                  "order_quantity": 0
+                },
+                {
+                  "order_id": 92801131,
+                  "client_order_id": null,
+                  "algo_type": "STOP_LOSS",
+                  "order_quantity": 0
+                }
+              ]
+            },
+            "timestamp": 1796512099592
+          }
+        }
+      ]
+    },
+    "accountHeld": {
+      "exchanges": [
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/positions",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "margin_ratio": 58.2202,
+              "initial_margin_ratio": 0.1,
+              "maintenance_margin_ratio": 0.006,
+              "open_margin_ratio": 29.1101,
+              "current_margin_ratio_with_orders": 29.1101,
+              "initial_margin_ratio_with_orders": 0.1,
+              "maintenance_margin_ratio_with_orders": 0.006,
+              "total_collateral_value": 999.929649,
+              "free_collateral": 996.494657,
+              "account_value": 999.929649,
+              "rows": [
+                {
+                  "symbol": "PERP_BTC_USDC",
+                  "position_qty": 0.0004,
+                  "cost_position": 17.245311,
+                  "last_sum_unitary_funding": 42839.7,
+                  "pending_long_qty": 0.0004,
+                  "pending_short_qty": 0,
+                  "settle_price": 43113.2775,
+                  "average_open_price": 42939.3,
+                  "unsettled_pnl": -0.070351,
+                  "mark_price": 42937.4,
+                  "est_liq_price": 0,
+                  "timestamp": 1796512098171,
+                  "seq": 1796512098271773000,
+                  "updated_time": 1796512098365,
+                  "leverage": 10,
+                  "margin_mode": "CROSS",
+                  "margin": 0,
+                  "accrued_funding_fee": 0,
+                  "imr": 0.1,
+                  "mmr": 0.006,
+                  "IMR_withdraw_orders": 0.1,
+                  "MMR_with_orders": 0.006,
+                  "pnl_24_h": 0.017753,
+                  "fee_24_h": 0.087344
+                }
+              ],
+              "total_pnl_24_h": 0.017753
+            },
+            "timestamp": 1796512099889
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/trades?size=20",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "id": 10394699818,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017176,
+                  "side": "BUY",
+                  "executed_timestamp": 1796512098112,
+                  "order_id": 4007244500,
+                  "executed_price": 42939.3,
+                  "executed_quantity": 0.0004,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796512098112080100,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699817,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017574,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511948793,
+                  "order_id": 4007244487,
+                  "executed_price": 42862.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0.021894,
+                  "match_id": 1796511948794003500,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699816,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017552,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511845644,
+                  "order_id": 4007244474,
+                  "executed_price": 42808.7,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511845644304000,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699815,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017519,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511646013,
+                  "order_id": 4007244460,
+                  "executed_price": 42728,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": -0.004141,
+                  "match_id": 1796511646013649400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699814,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017523,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511642764,
+                  "order_id": 4007244458,
+                  "executed_price": 42738.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511642764529400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                }
+              ],
+              "meta": {
+                "total": 5,
+                "records_per_page": 20,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512099902
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "symbol": "PERP_BTC_USDC",
+                  "status": "NEW",
+                  "side": "BUY",
+                  "order_id": 4007244501,
+                  "user_id": 300590,
+                  "price": 30055.7,
+                  "type": "LIMIT",
+                  "quantity": 0.0004,
+                  "amount": null,
+                  "visible": 0.0004,
+                  "visible_quantity": 0.0004,
+                  "executed": 0,
+                  "total_executed_quantity": 0,
+                  "total_fee": 0,
+                  "fee_asset": "USDC",
+                  "client_order_id": "0xcafce96c72c0232bad3bfe7f9939c15a",
+                  "created_time": 1796512098263,
+                  "updated_time": 1796512098378,
+                  "average_executed_price": null,
+                  "reduce_only": false,
+                  "order_tag": null,
+                  "realized_pnl": 0,
+                  "margin_mode": "CROSS"
+                }
+              ],
+              "meta": {
+                "total": 1,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512099908
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/algo/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "algo_order_id": 92801129,
+                  "client_order_id": "0x3f0f57e63d4af0e869b10c1b9dea025a",
+                  "root_algo_order_id": 92801129,
+                  "parent_algo_order_id": 0,
+                  "symbol": "PERP_BTC_USDC",
+                  "algo_type": "POSITIONAL_TP_SL",
+                  "side": "SELL",
+                  "quantity": 0,
+                  "is_triggered": false,
+                  "trigger_status": "USELESS",
+                  "root_algo_status": "NEW",
+                  "algo_status": "NEW",
+                  "trigger_price_type": "USELESS",
+                  "trigger_time": 0,
+                  "total_executed_quantity": 0,
+                  "average_executed_price": 0,
+                  "total_fee": 0,
+                  "fee_asset": "USDC",
+                  "reduce_only": true,
+                  "created_time": 1796512099531,
+                  "updated_time": 1796512099554,
+                  "is_activated": true,
+                  "realized_pnl": 0,
+                  "margin_mode": "CROSS",
+                  "child_orders": [
+                    {
+                      "algo_order_id": 92801130,
+                      "root_algo_order_id": 92801129,
+                      "parent_algo_order_id": 92801129,
+                      "symbol": "PERP_BTC_USDC",
+                      "algo_type": "TAKE_PROFIT",
+                      "side": "SELL",
+                      "quantity": 0,
+                      "is_triggered": false,
+                      "trigger_price": 90000,
+                      "trigger_status": "USELESS",
+                      "type": "CLOSE_POSITION",
+                      "root_algo_status": "NEW",
+                      "algo_status": "NEW",
+                      "trigger_price_type": "MARK_PRICE",
+                      "trigger_time": 0,
+                      "total_executed_quantity": 0,
+                      "visible_quantity": 0,
+                      "average_executed_price": 0,
+                      "total_fee": 0,
+                      "fee_asset": "USDC",
+                      "reduce_only": true,
+                      "created_time": 1796512099531,
+                      "updated_time": 1796512099562,
+                      "is_activated": true,
+                      "realized_pnl": 0,
+                      "margin_mode": "CROSS"
+                    },
+                    {
+                      "algo_order_id": 92801131,
+                      "root_algo_order_id": 92801129,
+                      "parent_algo_order_id": 92801129,
+                      "symbol": "PERP_BTC_USDC",
+                      "algo_type": "STOP_LOSS",
+                      "side": "SELL",
+                      "quantity": 0,
+                      "is_triggered": false,
+                      "trigger_status": "USELESS",
+                      "type": "CLOSE_POSITION",
+                      "root_algo_status": "NEW",
+                      "algo_status": "NEW",
+                      "trigger_price_type": "MARK_PRICE",
+                      "trigger_time": 0,
+                      "total_executed_quantity": 0,
+                      "visible_quantity": 0,
+                      "average_executed_price": 0,
+                      "total_fee": 0,
+                      "fee_asset": "USDC",
+                      "reduce_only": true,
+                      "created_time": 1796512099531,
+                      "updated_time": 1796512099570,
+                      "is_activated": false,
+                      "realized_pnl": 0,
+                      "margin_mode": "CROSS"
+                    }
+                  ]
+                }
+              ],
+              "meta": {
+                "total": 1,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512099936
+          }
+        }
+      ]
+    },
+    "cancel": {
+      "exchanges": [
+        {
+          "method": "DELETE",
+          "url": "https://testnet-api.orderly.org/v1/order?order_id=4007244501&symbol=PERP_BTC_USDC",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "status": "CANCEL_SENT"
+            },
+            "timestamp": 1796512100228
+          }
+        }
+      ]
+    },
+    "accountAfterCancel": {
+      "exchanges": [
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/positions",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "margin_ratio": 58.2175,
+              "initial_margin_ratio": 0.1,
+              "maintenance_margin_ratio": 0.006,
+              "open_margin_ratio": 58.2175,
+              "current_margin_ratio_with_orders": 58.2175,
+              "initial_margin_ratio_with_orders": 0.1,
+              "maintenance_margin_ratio_with_orders": 0.006,
+              "total_collateral_value": 999.930449,
+              "free_collateral": 998.212873,
+              "account_value": 999.930449,
+              "rows": [
+                {
+                  "symbol": "PERP_BTC_USDC",
+                  "position_qty": 0.0004,
+                  "cost_position": 17.245311,
+                  "last_sum_unitary_funding": 42839.7,
+                  "pending_long_qty": 0,
+                  "pending_short_qty": 0,
+                  "settle_price": 43113.2775,
+                  "average_open_price": 42939.3,
+                  "unsettled_pnl": -0.069551,
+                  "mark_price": 42939.4,
+                  "est_liq_price": 0,
+                  "timestamp": 1796512098171,
+                  "seq": 1796512100234782000,
+                  "updated_time": 1796512100301,
+                  "leverage": 10,
+                  "margin_mode": "CROSS",
+                  "margin": 0,
+                  "accrued_funding_fee": 0,
+                  "imr": 0.1,
+                  "mmr": 0.006,
+                  "IMR_withdraw_orders": 0.1,
+                  "MMR_with_orders": 0.006,
+                  "pnl_24_h": 0.017753,
+                  "fee_24_h": 0.087344
+                }
+              ],
+              "total_pnl_24_h": 0.017753
+            },
+            "timestamp": 1796512100535
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [],
+              "meta": {
+                "total": 0,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512100542
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/trades?size=20",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "id": 10394699818,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017176,
+                  "side": "BUY",
+                  "executed_timestamp": 1796512098112,
+                  "order_id": 4007244500,
+                  "executed_price": 42939.3,
+                  "executed_quantity": 0.0004,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796512098112080100,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699817,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017574,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511948793,
+                  "order_id": 4007244487,
+                  "executed_price": 42862.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0.021894,
+                  "match_id": 1796511948794003500,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699816,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017552,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511845644,
+                  "order_id": 4007244474,
+                  "executed_price": 42808.7,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511845644304000,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699815,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017519,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511646013,
+                  "order_id": 4007244460,
+                  "executed_price": 42728,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": -0.004141,
+                  "match_id": 1796511646013649400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699814,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017523,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511642764,
+                  "order_id": 4007244458,
+                  "executed_price": 42738.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511642764529400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                }
+              ],
+              "meta": {
+                "total": 5,
+                "records_per_page": 20,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512100545
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/algo/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "algo_order_id": 92801129,
+                  "client_order_id": "0x3f0f57e63d4af0e869b10c1b9dea025a",
+                  "root_algo_order_id": 92801129,
+                  "parent_algo_order_id": 0,
+                  "symbol": "PERP_BTC_USDC",
+                  "algo_type": "POSITIONAL_TP_SL",
+                  "side": "SELL",
+                  "quantity": 0,
+                  "is_triggered": false,
+                  "trigger_status": "USELESS",
+                  "root_algo_status": "NEW",
+                  "algo_status": "NEW",
+                  "trigger_price_type": "USELESS",
+                  "trigger_time": 0,
+                  "total_executed_quantity": 0,
+                  "average_executed_price": 0,
+                  "total_fee": 0,
+                  "fee_asset": "USDC",
+                  "reduce_only": true,
+                  "created_time": 1796512099531,
+                  "updated_time": 1796512099554,
+                  "is_activated": true,
+                  "realized_pnl": 0,
+                  "margin_mode": "CROSS",
+                  "child_orders": [
+                    {
+                      "algo_order_id": 92801130,
+                      "root_algo_order_id": 92801129,
+                      "parent_algo_order_id": 92801129,
+                      "symbol": "PERP_BTC_USDC",
+                      "algo_type": "TAKE_PROFIT",
+                      "side": "SELL",
+                      "quantity": 0,
+                      "is_triggered": false,
+                      "trigger_price": 90000,
+                      "trigger_status": "USELESS",
+                      "type": "CLOSE_POSITION",
+                      "root_algo_status": "NEW",
+                      "algo_status": "NEW",
+                      "trigger_price_type": "MARK_PRICE",
+                      "trigger_time": 0,
+                      "total_executed_quantity": 0,
+                      "visible_quantity": 0,
+                      "average_executed_price": 0,
+                      "total_fee": 0,
+                      "fee_asset": "USDC",
+                      "reduce_only": true,
+                      "created_time": 1796512099531,
+                      "updated_time": 1796512099562,
+                      "is_activated": true,
+                      "realized_pnl": 0,
+                      "margin_mode": "CROSS"
+                    },
+                    {
+                      "algo_order_id": 92801131,
+                      "root_algo_order_id": 92801129,
+                      "parent_algo_order_id": 92801129,
+                      "symbol": "PERP_BTC_USDC",
+                      "algo_type": "STOP_LOSS",
+                      "side": "SELL",
+                      "quantity": 0,
+                      "is_triggered": false,
+                      "trigger_status": "USELESS",
+                      "type": "CLOSE_POSITION",
+                      "root_algo_status": "NEW",
+                      "algo_status": "NEW",
+                      "trigger_price_type": "MARK_PRICE",
+                      "trigger_time": 0,
+                      "total_executed_quantity": 0,
+                      "visible_quantity": 0,
+                      "average_executed_price": 0,
+                      "total_fee": 0,
+                      "fee_asset": "USDC",
+                      "reduce_only": true,
+                      "created_time": 1796512099531,
+                      "updated_time": 1796512099570,
+                      "is_activated": false,
+                      "realized_pnl": 0,
+                      "margin_mode": "CROSS"
+                    }
+                  ]
+                }
+              ],
+              "meta": {
+                "total": 1,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512100571
+          }
+        }
+      ]
+    },
+    "close": {
+      "exchanges": [
+        {
+          "method": "POST",
+          "url": "https://testnet-api.orderly.org/v1/order",
+          "request": {
+            "symbol": "PERP_BTC_USDC",
+            "client_order_id": "0xf351683d33d80bd9b2a58cc3089acb89",
+            "order_type": "IOC",
+            "order_price": 42522.9,
+            "order_quantity": 0.0004,
+            "side": "SELL",
+            "reduce_only": true
+          },
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "order_id": 4007244503,
+              "client_order_id": "0xf351683d33d80bd9b2a58cc3089acb89",
+              "order_type": "IOC",
+              "order_price": 42522.9,
+              "order_quantity": 0.0004,
+              "order_amount": null
+            },
+            "timestamp": 1796512102788
+          }
+        }
+      ]
+    },
+    "accountAfterClose": {
+      "exchanges": [
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/positions",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "margin_ratio": 10,
+              "initial_margin_ratio": 10,
+              "maintenance_margin_ratio": 10,
+              "open_margin_ratio": 10,
+              "current_margin_ratio_with_orders": 10,
+              "initial_margin_ratio_with_orders": 10,
+              "maintenance_margin_ratio_with_orders": 10,
+              "total_collateral_value": 999.912394,
+              "free_collateral": 999.912394,
+              "account_value": 999.912394,
+              "rows": [
+                {
+                  "symbol": "PERP_BTC_USDC",
+                  "position_qty": 0,
+                  "cost_position": 0.087606,
+                  "last_sum_unitary_funding": 42839.7,
+                  "pending_long_qty": 0,
+                  "pending_short_qty": 0,
+                  "settle_price": 0,
+                  "average_open_price": 42939.3,
+                  "unsettled_pnl": -0.087606,
+                  "mark_price": 42952.7,
+                  "est_liq_price": 0,
+                  "timestamp": 1796512098171,
+                  "seq": 1796512102946808000,
+                  "updated_time": 1796512103015,
+                  "leverage": 10,
+                  "margin_mode": "CROSS",
+                  "margin": 0,
+                  "accrued_funding_fee": 0,
+                  "imr": 0.1,
+                  "mmr": 0.006,
+                  "IMR_withdraw_orders": 0.1,
+                  "MMR_with_orders": 0.006,
+                  "pnl_24_h": 0.017753,
+                  "fee_24_h": 0.087344
+                }
+              ],
+              "total_pnl_24_h": 0.017753
+            },
+            "timestamp": 1796512103101
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/trades?size=20",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "id": 10394699819,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017175,
+                  "side": "SELL",
+                  "executed_timestamp": 1796512102940,
+                  "order_id": 4007244503,
+                  "executed_price": 42937.2,
+                  "executed_quantity": 0.0004,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796512102940372500,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699818,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017176,
+                  "side": "BUY",
+                  "executed_timestamp": 1796512098112,
+                  "order_id": 4007244500,
+                  "executed_price": 42939.3,
+                  "executed_quantity": 0.0004,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796512098112080100,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699817,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017574,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511948793,
+                  "order_id": 4007244487,
+                  "executed_price": 42862.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0.021894,
+                  "match_id": 1796511948794003500,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699816,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017552,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511845644,
+                  "order_id": 4007244474,
+                  "executed_price": 42808.7,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511845644304000,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699815,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017519,
+                  "side": "SELL",
+                  "executed_timestamp": 1796511646013,
+                  "order_id": 4007244460,
+                  "executed_price": 42728,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": -0.004141,
+                  "match_id": 1796511646013649400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                },
+                {
+                  "id": 10394699814,
+                  "symbol": "PERP_BTC_USDC",
+                  "fee": 0.017523,
+                  "side": "BUY",
+                  "executed_timestamp": 1796511642764,
+                  "order_id": 4007244458,
+                  "executed_price": 42738.1,
+                  "executed_quantity": 0.00041,
+                  "fee_asset": "USDC",
+                  "is_maker": 0,
+                  "realized_pnl": 0,
+                  "match_id": 1796511642764529400,
+                  "margin_token": "USDC",
+                  "margin_change_qty": 0,
+                  "margin_mode": "CROSS",
+                  "order_enum_fee": 0,
+                  "order_enum_fee_rate": 0
+                }
+              ],
+              "meta": {
+                "total": 6,
+                "records_per_page": 20,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512103107
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [],
+              "meta": {
+                "total": 0,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512103107
+          }
+        },
+        {
+          "method": "GET",
+          "url": "https://testnet-api.orderly.org/v1/algo/orders?status=INCOMPLETE",
+          "request": null,
+          "status": 200,
+          "response": {
+            "success": true,
+            "data": {
+              "rows": [
+                {
+                  "algo_order_id": 92801129,
+                  "client_order_id": "0x3f0f57e63d4af0e869b10c1b9dea025a",
+                  "root_algo_order_id": 92801129,
+                  "parent_algo_order_id": 0,
+                  "symbol": "PERP_BTC_USDC",
+                  "algo_type": "POSITIONAL_TP_SL",
+                  "side": "SELL",
+                  "quantity": 0,
+                  "is_triggered": false,
+                  "trigger_status": "USELESS",
+                  "root_algo_status": "NEW",
+                  "algo_status": "NEW",
+                  "trigger_price_type": "USELESS",
+                  "trigger_time": 0,
+                  "total_executed_quantity": 0,
+                  "average_executed_price": 0,
+                  "total_fee": 0,
+                  "fee_asset": "USDC",
+                  "reduce_only": true,
+                  "created_time": 1796512099531,
+                  "updated_time": 1796512099554,
+                  "is_activated": true,
+                  "realized_pnl": 0,
+                  "margin_mode": "CROSS",
+                  "child_orders": [
+                    {
+                      "algo_order_id": 92801130,
+                      "root_algo_order_id": 92801129,
+                      "parent_algo_order_id": 92801129,
+                      "symbol": "PERP_BTC_USDC",
+                      "algo_type": "TAKE_PROFIT",
+                      "side": "SELL",
+                      "quantity": 0,
+                      "is_triggered": false,
+                      "trigger_price": 90000,
+                      "trigger_status": "USELESS",
+                      "type": "CLOSE_POSITION",
+                      "root_algo_status": "NEW",
+                      "algo_status": "NEW",
+                      "trigger_price_type": "MARK_PRICE",
+                      "trigger_time": 0,
+                      "total_executed_quantity": 0,
+                      "visible_quantity": 0,
+                      "average_executed_price": 0,
+                      "total_fee": 0,
+                      "fee_asset": "USDC",
+                      "reduce_only": true,
+                      "created_time": 1796512099531,
+                      "updated_time": 1796512099562,
+                      "is_activated": true,
+                      "realized_pnl": 0,
+                      "margin_mode": "CROSS"
+                    },
+                    {
+                      "algo_order_id": 92801131,
+                      "root_algo_order_id": 92801129,
+                      "parent_algo_order_id": 92801129,
+                      "symbol": "PERP_BTC_USDC",
+                      "algo_type": "STOP_LOSS",
+                      "side": "SELL",
+                      "quantity": 0,
+                      "is_triggered": false,
+                      "trigger_status": "USELESS",
+                      "type": "CLOSE_POSITION",
+                      "root_algo_status": "NEW",
+                      "algo_status": "NEW",
+                      "trigger_price_type": "MARK_PRICE",
+                      "trigger_time": 0,
+                      "total_executed_quantity": 0,
+                      "visible_quantity": 0,
+                      "average_executed_price": 0,
+                      "total_fee": 0,
+                      "fee_asset": "USDC",
+                      "reduce_only": true,
+                      "created_time": 1796512099531,
+                      "updated_time": 1796512099570,
+                      "is_activated": false,
+                      "realized_pnl": 0,
+                      "margin_mode": "CROSS"
+                    }
+                  ]
+                }
+              ],
+              "meta": {
+                "total": 1,
+                "records_per_page": 25,
+                "current_page": 1
+              }
+            },
+            "timestamp": 1796512103134
+          }
+        }
+      ]
     }
+  },
+  "funded": {
+    "network": "testnet",
+    "recordedAt": "2026-12-05T23:08:25.736Z",
+    "owner": "0xc0cf5d3ca04b35d36b42b3e77d2fe703d9cd26a9",
+    "brokerId": "demo",
+    "symbol": "PERP_BTC_USDC",
+    "holdsUsdc": true,
+    "cases": [
+      "fill",
+      "rest",
+      "accountOpen",
+      "takeProfit",
+      "accountHeld",
+      "cancel",
+      "accountAfterCancel",
+      "close",
+      "accountAfterClose"
+    ]
   }
 }

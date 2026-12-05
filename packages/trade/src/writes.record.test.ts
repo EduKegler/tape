@@ -21,10 +21,13 @@ import { cancelAction, modifyAction, orderAction, orderWire } from './hyperliqui
 import { orderly } from './orderly'
 import { accountId, orderlyKey, signRequest } from './orderly/sign'
 import { orderBody } from './orderly/wire'
+import { protectIntent } from './protect'
 import { localSigner } from './typed-data'
 import type { TypedData } from './typed-data'
 import { TradeFailure, sentOrders } from './types'
 import type {
+  AccountSnapshot,
+  AccountView,
   Bps,
   Command,
   KeySlot,
@@ -121,11 +124,40 @@ function throwaway(name: string, make: () => string): string {
   return secret
 }
 
-const write = (venue: string, recording: unknown) =>
+/** The close of the `cases` object that ends every recording `write` makes. */
+const CASES_END = '\n  }\n}\n'
+
+/**
+ * With RECORD_WRITES_ADD set, adds only the cases the committed recording lacks, under a `funded` note of when and
+ * by whom, and leaves every byte of the committed file before them as it is.
+ */
+function write(venue: string, recording: { cases: Record<string, unknown> } & Record<string, unknown>) {
+  const file = new URL(`./__fixtures__/writes.${venue}.json`, import.meta.url)
+  if (!process.env.RECORD_WRITES_ADD) {
+    writeFileSync(file, `${JSON.stringify(recording, null, 2)}\n`)
+    return
+  }
+  const text = readFileSync(file, 'utf8')
+  const committed = JSON.parse(text) as { cases: Record<string, unknown>; funded?: unknown }
+  if (committed.funded !== undefined || !text.endsWith(CASES_END))
+    throw new Error(`writes.${venue}.json already has added cases; restore it before adding again`)
+  const added = Object.entries(recording.cases).filter(([name]) => !(name in committed.cases))
+  if (added.length === 0) return
+  const { cases: _cases, ...about } = recording
+  const indented = (value: unknown, by: string) => JSON.stringify(value, null, 2).replaceAll('\n', `\n${by}`)
+  const entries = added.map(([name, value]) => `    ${JSON.stringify(name)}: ${indented(value, '    ')}`)
   writeFileSync(
-    new URL(`./__fixtures__/writes.${venue}.json`, import.meta.url),
-    `${JSON.stringify(recording, null, 2)}\n`,
+    file,
+    `${text.slice(0, -CASES_END.length)},\n${entries.join(',\n')}\n  },\n  "funded": ${indented({ ...about, cases: added.map(([name]) => name) }, '  ')}\n}\n`,
   )
+}
+
+/** A faucet's answer, printed so a run that stays unfunded says why. */
+async function faucetAnswer(name: string, answer: Response): Promise<string> {
+  const text = await answer.text()
+  process.stdout.write(`${name} faucet ${answer.status} ${text}\n`)
+  return text
+}
 
 const HL = 'https://api.hyperliquid-testnet.xyz'
 /** USDC in Hyperliquid testnet's spotMeta, as name:tokenId. */
@@ -587,6 +619,7 @@ async function recordDydx() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ address, subaccountNumber: 0, amount: 1000 }),
     })
+    await faucetAnswer('dydx', faucet)
     if (!faucet.ok) return false
     for (let attempt = 0; !(await fetch(subaccount0)).ok; attempt++) {
       if (attempt === 60) throw new Error(`the indexer never showed a funded subaccount for ${address}`)
@@ -777,8 +810,7 @@ function walletFor(account: ReturnType<typeof privateKeyToAccount>, chainId: num
 
 async function recordOrderly() {
   const symbol = 'PERP_BTC_USDC'
-  const keep = (url: string) =>
-    url.startsWith(ORDERLY) && !url.startsWith(`${ORDERLY}/v1/public/`) && !url.includes('/v1/positions')
+  const keep = (url: string) => url.startsWith(ORDERLY) && !url.startsWith(`${ORDERLY}/v1/public/`)
   const { fetch, take } = recorder(keep)
   const ctxOf = (evm: ReturnType<typeof privateKeyToAccount>, keys: KeySlot): VenueContext => ({
     ref: { venue: 'orderly', network: 'testnet', owner: evm.address.toLowerCase() as Address },
@@ -825,7 +857,7 @@ async function recordOrderly() {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ chain_id: '421614', user_address: evm.address, broker_id: ORDERLY_BROKER }),
     })
-    const granted = await faucet.text()
+    const granted = await faucetAnswer('orderly', faucet)
     if (!faucet.ok || !(JSON.parse(granted) as { success: boolean }).success) return false
     // The faucet has answered success and still left the holding empty, so the wait is short.
     for (let attempt = 0; (await available()) === 0; attempt++) {
@@ -837,7 +869,7 @@ async function recordOrderly() {
   const holdsUsdc = await funded()
   take()
 
-  type Info = { quote_tick: number; base_tick: number; price_scope: number }
+  type Info = { quote_tick: number; base_tick: number; price_scope: number; price_range: number }
   const info = ((await (await globalThis.fetch(`${ORDERLY}/v1/public/info/${symbol}`)).json()) as { data: Info }).data
   const mark = (
     (await (await globalThis.fetch(`${ORDERLY}/v1/public/futures/${symbol}`)).json()) as {
@@ -867,10 +899,120 @@ async function recordOrderly() {
   }
   const cancel = (id: number): Command => ({ kind: 'cancel', order: `${symbol}:${id}` as OrderRef })
 
-  const rest = intentOf(orderly, spec, { price: far, size })
   if (holdsUsdc) {
-    await run('rest', () => orderly.execute(ctx, place(rest)))
-    await run('cancel', () => orderly.execute(ctx, cancel(orderIdOf('rest'))))
+    const snapshotOf = (view: AccountView) => (view.kind === 'live' ? view.snapshot : null)
+    /** Orderly's account reads trail its matching engine, so a read waits until it shows what the write did. */
+    const readUntil = (shows: (snapshot: AccountSnapshot) => boolean) => async () => {
+      for (let attempt = 0; ; attempt++) {
+        const snapshot = snapshotOf(await orderly.account(ctx))
+        if ((snapshot && shows(snapshot)) || attempt === 20) return snapshot
+        take()
+        await sleep(2000)
+      }
+    }
+    const legsOf = (snapshot: AccountSnapshot) => snapshot.orders.filter((order) => order.exit !== null)
+    const restingOf = (snapshot: AccountSnapshot) => snapshot.orders.filter((order) => order.exit === null)
+    const clear = async () => {
+      const snapshot = snapshotOf(await orderly.account(ctx))
+      for (const order of snapshot?.orders ?? []) {
+        // A take profit or stop loss leg goes with its whole TP/SL root.
+        const [, id, root] = order.ref.split(':')
+        await ignoreVerdict(
+          orderly.execute(
+            ctx,
+            root === undefined
+              ? cancel(Number(id))
+              : { kind: 'cancel', order: `${symbol}:${root}:${root}` as OrderRef },
+          ),
+        )
+      }
+      // An IOC limit half Orderly's price range from the mark, as a market close can land past that range's edge.
+      for (const position of snapshot?.positions ?? []) {
+        const selling = position.side === 'long'
+        const reach = Number(position.mark ?? mark) * (selling ? 1 - info.price_range / 2 : 1 + info.price_range / 2)
+        await ignoreVerdict(
+          orderly.execute(
+            ctx,
+            place(
+              intentOf(orderly, spec, {
+                side: selling ? 'sell' : 'buy',
+                price: reach.toFixed(scale.px),
+                size: position.size,
+                tif: 'ioc',
+                reduceOnly: true,
+              }),
+            ),
+          ),
+        )
+      }
+      take()
+    }
+    /**
+     * Tape prices a market order at the edge of Orderly's price range from the mark it read, and Orderly refuses it
+     * when the mark moves before it lands, so a refused try is dropped and the order goes again.
+     */
+    const atMarket = (intent: () => OrderIntent) => async () => {
+      for (let attempt = 0; ; attempt++) {
+        take()
+        try {
+          return await orderly.execute(ctx, place(intent()))
+        } catch (error) {
+          const refusal = error instanceof TradeFailure && 'detail' in error.error ? error.error.detail : ''
+          process.stdout.write(`orderly market try ${attempt}: ${refusal}\n`)
+          if (attempt === 4 || !refusal.includes('price range')) throw error
+          await sleep(1000)
+        }
+      }
+    }
+    try {
+      await clear()
+      // A long, a resting buy under it and a take profit for the whole position, each read back once it shows.
+      await run(
+        'fill',
+        atMarket(() => intentOf(orderly, spec, { kind: 'market', size })),
+      )
+      await run('rest', () => orderly.execute(ctx, place(intentOf(orderly, spec, { price: far, size }))))
+      await run(
+        'accountOpen',
+        readUntil((snapshot) => snapshot.positions.length === 1 && restingOf(snapshot).length === 1),
+      )
+      const opened = snapshotOf(await orderly.account(ctx))!.positions[0]!
+      take()
+      // Above the testnet mark and above the replayed book the browser tests trade against, near 80,000, so a browser
+      // test sets the same take profit this reads back.
+      const takeProfitPx = Math.max(90_000, Math.ceil(mark * 1.2)).toFixed(scale.px)
+      await run('takeProfit', () =>
+        orderly.execute(ctx, {
+          kind: 'protect',
+          intent: protectIntent(spec, opened, [], orderly.capabilities, {
+            takeProfit: { kind: 'set', px: parsePx(takeProfitPx, scale) },
+            stopLoss: { kind: 'keep' },
+          }),
+        }),
+      )
+      await run(
+        'accountHeld',
+        readUntil(
+          (snapshot) =>
+            snapshot.positions.length === 1 && restingOf(snapshot).length === 1 && legsOf(snapshot).length === 1,
+        ),
+      )
+      await run('cancel', () => orderly.execute(ctx, cancel(orderIdOf('rest'))))
+      await run(
+        'accountAfterCancel',
+        readUntil((snapshot) => restingOf(snapshot).length === 0 && snapshot.positions.length === 1),
+      )
+      await run(
+        'close',
+        atMarket(() => intentOf(orderly, spec, { kind: 'market', side: 'sell', size: opened.size, reduceOnly: true })),
+      )
+      await run(
+        'accountAfterClose',
+        readUntil((snapshot) => snapshot.positions.length === 0),
+      )
+    } finally {
+      await clear()
+    }
   }
 
   await run('minimumValue', () =>
