@@ -5,6 +5,7 @@ import { USDC_DECIMALS, parseUsdc } from '../deposit'
 import { post, readReply, send } from '../send'
 import type { VenueContext, WalletSigner } from '../types'
 import type { SentWithdrawal, WithdrawProgress, WithdrawVenue } from '../withdraw'
+import { LEDGER_SLACK_MS } from './deposit'
 import { userAction } from './index'
 
 const API: Record<Network, string> = {
@@ -52,7 +53,10 @@ async function progress(ctx: VenueContext, sent: SentWithdrawal): Promise<Withdr
     'hyperliquid',
     ctx.fetch,
     `${API[ctx.ref.network]}/info`,
-    { ...post({ type: 'userNonFundingLedgerUpdates', user: ctx.ref.owner, startTime: sent.nonce }), mutates: false },
+    {
+      ...post({ type: 'userNonFundingLedgerUpdates', user: ctx.ref.owner, startTime: sent.nonce - LEDGER_SLACK_MS }),
+      mutates: false,
+    },
     () => null,
   )
   const entry = readReply('hyperliquid', Ledger, body, false).find(
