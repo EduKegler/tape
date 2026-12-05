@@ -4,7 +4,7 @@ import { fakeChains } from './chain'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeOrderly } from './orderly'
 import { RECORDED_AT } from './replay/clock'
-import { ACCOUNTS, answerSend, holdSends } from './wallet'
+import { ACCOUNTS } from './wallet'
 
 /** Orderly's testnet Vault and the USDC it takes on Arbitrum Sepolia, from Orderly's testnet addresses. */
 const ARBITRUM_SEPOLIA = 421614
@@ -75,13 +75,10 @@ test('a registered address sees the LayerZero fee and the wallet is asked to app
   expect(chains.unanswered()).toEqual([])
 })
 
-test('the wallet is asked for the deposit only once the chain confirms the approval', async ({
-  page,
-  wallet: _wallet,
-}) => {
+test('the wallet is asked for the deposit only once the chain confirms the approval', async ({ page, wallet }) => {
   const approval = `0x${'a1'.repeat(32)}` as const
   const sent = `0x${'d2'.repeat(32)}` as const
-  await page.addInitScript(holdSends)
+  wallet.holdSends()
   const { dialog, chains, amount } = await openDeposit(page, true)
   await amount.fill('10')
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
@@ -90,7 +87,7 @@ test('the wallet is asked for the deposit only once the chain confirms the appro
     'Approve exactly 10 USDC in Test Wallet. It asks once more for the deposit. Esc stays here until the wallet answers, and closing keeps this deposit.',
   )
 
-  await answerSend(page, approval)
+  wallet.answerSend(approval)
   await expect(dialog.getByRole('button', { name: 'Arbitrum Sepolia is confirming the approval…' })).toBeDisabled()
   chains.mine(approval)
   await page.clock.fastForward(5_000)
@@ -100,10 +97,41 @@ test('the wallet is asked for the deposit only once the chain confirms the appro
   )
 
   chains.mine(sent)
-  await answerSend(page, sent)
+  wallet.answerSend(sent)
   await expect(dialog.getByRole('region', { name: 'Deposit slip' }).getByRole('status')).toHaveText(
     'Tape cannot follow the credit from here.Enable trading on Orderly to follow the credit here',
   )
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a deposit declined after the approval went through pays the LayerZero fee and asks for the deposit only next time', async ({
+  page,
+  wallet,
+}) => {
+  const approval = `0x${'a1'.repeat(32)}` as const
+  wallet.holdSends()
+  const { dialog, chains, amount } = await openDeposit(page, true)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
+  chains.mine(approval)
+  wallet.answerSend(approval)
+  await page.clock.fastForward(5_000)
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  wallet.rejectSend()
+
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'You declined the deposit in the wallet. The approval went through, so the next try asks for the deposit only.',
+  )
+  expect(wallet.askedFor('send').map((asked) => asked.tx)).toEqual([
+    {
+      to: USDC,
+      data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [VAULT, 10_000_000n] }),
+      value: 0n,
+      chainId: ARBITRUM_SEPOLIA,
+    },
+    { to: VAULT, data: expect.stringMatching(/^0x/), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
+  ])
   expect(chains.unanswered()).toEqual([])
 })
 

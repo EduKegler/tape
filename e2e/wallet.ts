@@ -1,7 +1,7 @@
 import { concat, getAddress, hashDomain, hashStruct, keccak256, numberToHex } from 'viem'
 import type { Address, Hex, TypedDataDomain, TypedDataParameter } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext } from '@playwright/test'
 
 /** Foundry's default mnemonic, so the addresses are the ones Anvil prints. */
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk'
@@ -62,6 +62,12 @@ export interface Wallet {
   rejectNextSign: () => void
   /** The next chain switch or chain add the wallet would prompt for is refused with EIP-1193's 4001. */
   rejectNextSwitch: () => void
+  /** From now on each transaction waits in the wallet, as while its owner reads the prompt, until answerSend or rejectSend answers it. */
+  holdSends: () => void
+  /** Answers the oldest waiting transaction with this hash, or the next one sent. */
+  answerSend: (hash: Hex) => void
+  /** Refuses the oldest waiting transaction with EIP-1193's 4001, or the next one sent. */
+  rejectSend: () => void
   holdNextConnect: () => () => void
   /** Holds the nth signature request from now until the returned release is called. */
   holdSign: (nth: number) => () => void
@@ -126,6 +132,9 @@ export async function installWallet(context: BrowserContext, names: readonly str
     unstable: false,
     rejectSign: false,
     rejectSwitch: false,
+    holdingSends: false,
+    waitingSends: [] as ((reply: Reply) => void)[],
+    sendReplies: [] as Reply[],
   }
   const accounts = () => (state.connected ? [ACCOUNTS[state.selected]] : [])
   const emit = async (events: readonly Emit[]) => {
@@ -235,12 +244,21 @@ export async function installWallet(context: BrowserContext, names: readonly str
             chainId: tx.chainId ? Number(tx.chainId) : null,
           },
         })
-        return { error: { code: USER_REJECTED, message: 'The test wallet only reads' } }
+        if (!state.holdingSends) return { error: { code: USER_REJECTED, message: 'The test wallet only reads' } }
+        const early = state.sendReplies.shift()
+        if (early) return early
+        return new Promise<Reply>((resolve) => state.waitingSends.push(resolve))
       }
       default:
         state.unanswered.push(method)
         return { error: { code: UNSUPPORTED, message: `The test wallet does not answer ${method}` } }
     }
+  }
+
+  const replySend = (reply: Reply) => {
+    const waiting = state.waitingSends.shift()
+    if (waiting) waiting(reply)
+    else state.sendReplies.push(reply)
   }
 
   await context.exposeBinding(BINDING, (_source, request: Request) => answer(request))
@@ -270,6 +288,11 @@ export async function installWallet(context: BrowserContext, names: readonly str
     rejectNextSwitch: () => {
       state.rejectSwitch = true
     },
+    holdSends: () => {
+      state.holdingSends = true
+    },
+    answerSend: (hash) => replySend({ result: hash, emit: [] }),
+    rejectSend: () => replySend({ error: { code: USER_REJECTED, message: 'User rejected the request.' } }),
     holdNextConnect: () => {
       let release = () => {}
       state.hold = new Promise((resolve) => {
@@ -349,23 +372,3 @@ function provider({
   window.addEventListener('eip6963:requestProvider', announce)
   announce()
 }
-
-/**
- * An init script that keeps every transaction the page sends unanswered, as a wallet does while its owner reads
- * the prompt, until `answerSend` gives it a hash. The held send never reaches `asked`.
- */
-export function holdSends() {
-  const hold = () => {
-    const wallet = (window as { ethereum?: { request: (r: { method: string }) => Promise<unknown> } }).ethereum
-    if (!wallet) return void setTimeout(hold, 0)
-    const ask = wallet.request.bind(wallet)
-    wallet.request = (args) =>
-      args.method === 'eth_sendTransaction'
-        ? new Promise((resolve) => Object.assign(window, { answerSend: resolve }))
-        : ask(args)
-  }
-  hold()
-}
-
-export const answerSend = (page: Page, hash: Hex) =>
-  page.evaluate((sent) => (window as unknown as { answerSend: (hash: string) => void }).answerSend(sent), hash)
