@@ -68,6 +68,8 @@ export interface Wallet {
   answerSend: (hash: Hex) => void
   /** Refuses the oldest waiting transaction with EIP-1193's 4001, or the next one sent. */
   rejectSend: () => void
+  /** Fails the oldest waiting transaction, or the next one sent, with JSON-RPC's internal error, as a wallet whose node refused it. */
+  failSend: (message: string) => void
   holdNextConnect: () => () => void
   /** Holds the nth signature request from now until the returned release is called. */
   holdSign: (nth: number) => () => void
@@ -90,6 +92,8 @@ const EVENT = 'tape-test-wallet'
 const USER_REJECTED = 4001
 const UNAUTHORIZED = 4100
 const UNSUPPORTED = 4200
+/** JSON-RPC 2.0's internal error, which MetaMask answers when the node it sends through refuses a transaction. */
+const INTERNAL_ERROR = -32603
 /** MetaMask's code for a switch to a chain the wallet has not added. */
 const UNRECOGNIZED_CHAIN = 4902
 /** The order of secp256k1 (SEC 2). (r, n - s) with the recovery bit flipped signs the same hash as (r, s). */
@@ -293,6 +297,7 @@ export async function installWallet(context: BrowserContext, names: readonly str
     },
     answerSend: (hash) => replySend({ result: hash, emit: [] }),
     rejectSend: () => replySend({ error: { code: USER_REJECTED, message: 'User rejected the request.' } }),
+    failSend: (message) => replySend({ error: { code: INTERNAL_ERROR, message } }),
     holdNextConnect: () => {
       let release = () => {}
       state.hold = new Promise((resolve) => {

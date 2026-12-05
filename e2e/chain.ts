@@ -39,6 +39,8 @@ export async function fakeChains(page: Page, network: Network) {
   const unanswered: string[] = []
   const mined = new Map<Hex, 'success' | 'reverted'>()
   const replacements = new Map<Hex, { readonly by: Hex; readonly reason: 'repriced' | 'replaced' }>()
+  const codes = new Map<string, Hex>()
+  const knobs = { estimateRevert: null as string | null, depositLimit: 0n, allowance: 0n }
   const held = (chainId: number, owner: Address) => holdings.get(`${chainId}:${owner.toLowerCase()}`) ?? NOTHING
 
   const call = (chainId: number, { to, data }: Call): Hex => {
@@ -69,13 +71,17 @@ export async function fakeChains(page: Page, network: Network) {
           result: held(chainId, read.args[0]).native,
         })
       case 'allowance':
-        return encodeFunctionResult({ abi: READS, functionName: 'allowance', result: 0n })
+        return encodeFunctionResult({ abi: READS, functionName: 'allowance', result: knobs.allowance })
       case 'getDepositFee':
         return encodeFunctionResult({ abi: READS, functionName: 'getDepositFee', result: LAYERZERO_FEE })
       case 'getL1Fee':
         return encodeFunctionResult({ abi: READS, functionName: 'getL1Fee', result: 0n })
       case 'tokenAddress2DepositLimit':
-        return encodeFunctionResult({ abi: READS, functionName: 'tokenAddress2DepositLimit', result: 0n })
+        return encodeFunctionResult({
+          abi: READS,
+          functionName: 'tokenAddress2DepositLimit',
+          result: knobs.depositLimit,
+        })
     }
   }
 
@@ -140,7 +146,7 @@ export async function fakeChains(page: Page, network: Network) {
       case 'eth_getBalance':
         return numberToHex(held(chainId, params[0] as Address).native)
       case 'eth_getCode':
-        return '0x'
+        return codes.get(`${chainId}:${(params[0] as Address).toLowerCase()}`) ?? '0x'
       case 'eth_estimateGas':
         return numberToHex(GAS)
       case 'eth_gasPrice':
@@ -172,9 +178,12 @@ export async function fakeChains(page: Page, network: Network) {
   for (const chain of CHAINS[network])
     await page.route(chain.rpcUrls.default.http[0], async (route) => {
       const request = route.request().postDataJSON() as { id: number; method: string; params?: unknown[] }
-      const result = answer(chain.id, request.method, request.params ?? [])
+      const reply =
+        request.method === 'eth_estimateGas' && knobs.estimateRevert !== null
+          ? { error: { code: 3, message: `execution reverted: ${knobs.estimateRevert}`, data: '0x' } }
+          : { result: answer(chain.id, request.method, request.params ?? []) }
       return route.fulfill({
-        json: { jsonrpc: '2.0', id: request.id, result },
+        json: { jsonrpc: '2.0', id: request.id, ...reply },
         headers: { 'access-control-allow-origin': '*' },
       })
     })
@@ -188,6 +197,21 @@ export async function fakeChains(page: Page, network: Network) {
     replace: (hash: Hex, by: Hex, reason: 'repriced' | 'replaced') => {
       replacements.set(hash, { by, reason })
       mined.set(by, 'success')
+    },
+    /** `eth_getCode` answers `bytecode` for this address from now on, as for a contract or an EIP-7702 delegation. */
+    code: (chainId: number, address: Address, bytecode: Hex) =>
+      codes.set(`${chainId}:${address.toLowerCase()}`, bytecode),
+    /** Every `eth_estimateGas` from now on fails as Geth answers a call that reverts with this reason. */
+    rejectEstimates: (reason: string) => {
+      knobs.estimateRevert = reason
+    },
+    /** What `tokenAddress2DepositLimit` answers from now on. Zero, the default, is no limit. */
+    depositLimit: (limit: bigint) => {
+      knobs.depositLimit = limit
+    },
+    /** What `allowance` answers from now on, for any owner and spender. */
+    allowance: (amount: bigint) => {
+      knobs.allowance = amount
     },
     unanswered: () => [...unanswered],
   }

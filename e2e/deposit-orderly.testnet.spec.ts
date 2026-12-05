@@ -1,4 +1,4 @@
-import { encodeFunctionData, erc20Abi } from 'viem'
+import { encodeAbiParameters, encodeFunctionData, erc20Abi, keccak256, parseAbi, stringToBytes } from 'viem'
 import type { Page } from '@playwright/test'
 import { fakeChains } from './chain'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
@@ -10,12 +10,37 @@ import { ACCOUNTS } from './wallet'
 const ARBITRUM_SEPOLIA = 421614
 const VAULT = '0x0EaC556c0C2321BA25b9DC01e4e3c95aD5CDCd2f'
 const USDC = '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d'
+/** Orderly's public testnet broker, and the Vault's deposit call and account id, from Orderly's Vault and account docs. */
+const BROKER = 'demo'
+const VAULT_ABI = parseAbi([
+  'function deposit((bytes32 accountId, bytes32 brokerHash, bytes32 tokenHash, uint128 tokenAmount) data) payable',
+])
+const brokerHash = keccak256(stringToBytes(BROKER))
+const vaultDeposit = (amount: bigint) =>
+  encodeFunctionData({
+    abi: VAULT_ABI,
+    functionName: 'deposit',
+    args: [
+      {
+        accountId: keccak256(
+          encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }], [ACCOUNTS.alice, brokerHash]),
+        ),
+        brokerHash,
+        tokenHash: keccak256(stringToBytes('USDC')),
+        tokenAmount: amount,
+      },
+    ],
+  })
 
-async function openDeposit(page: Page, registered: boolean) {
+type Chains = Awaited<ReturnType<typeof fakeChains>>
+
+/** `prepare` changes the chains before the form reads them. */
+async function openDeposit(page: Page, registered: boolean, prepare: (chains: Chains) => void = () => {}) {
   const orderly = await fakeOrderly(page, 'testnet')
   orderly.registered.value = registered
   const chains = await fakeChains(page, 'testnet')
   chains.fund(ARBITRUM_SEPOLIA, ACCOUNTS.alice, { native: 10n ** 16n, tokens: { [USDC]: 50_000_000n } })
+  prepare(chains)
   await openMarket(page, '/orderly/BTC?interval=1m')
   await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
   await panel(page, 'Account').getByRole('button', { name: 'Deposit', exact: true }).click()
@@ -29,6 +54,22 @@ test('the Orderly deposit waits until Orderly registers the address', async ({ p
   await amount.fill('10')
   await expect(dialog.getByRole('alert')).toHaveText(
     'The venue has no account for this address yet. Enable trading first, which registers it, then deposit.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeDisabled()
+  await expectAccessible(page)
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test("a deposit over the Vault's limit says how much room is left", async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openDeposit(page, true, (fake) => {
+    fake.depositLimit(30_000_000n)
+    fake.fund(ARBITRUM_SEPOLIA, VAULT, { native: 0n, tokens: { [USDC]: 25_000_000n } })
+  })
+  await amount.fill('10')
+  // The Vault holds 25 USDC under a 30 USDC limit, so 5 more fit.
+  await expect(dialog.getByRole('alert')).toHaveText(
+    "The venue's vault on Arbitrum Sepolia takes 5 USDC more right now. Send less, or deposit from another chain.",
   )
   await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeDisabled()
   await expectAccessible(page)
@@ -115,6 +156,7 @@ test('a deposit declined after the approval went through pays the LayerZero fee 
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
   await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
   chains.mine(approval)
+  chains.allowance(10_000_000n)
   wallet.answerSend(approval)
   await page.clock.fastForward(5_000)
   await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
@@ -130,8 +172,36 @@ test('a deposit declined after the approval went through pays the LayerZero fee 
       value: 0n,
       chainId: ARBITRUM_SEPOLIA,
     },
-    { to: VAULT, data: expect.stringMatching(/^0x/), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
+    // getDepositFee answers 10^14 wei, the 0.0001 ETH the form shows as the LayerZero fee.
+    { to: VAULT, data: vaultDeposit(10_000_000n), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
   ])
+
+  await expect(dialog.locator('dt:text-is("Wallet asks") + dd')).toHaveText('Once, for the deposit')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  expect(wallet.askedFor('send').map((asked) => asked.tx.to)).toEqual([USDC, VAULT, VAULT])
+  wallet.rejectSend()
+  await expect(dialog.getByRole('alert')).toHaveText('You declined in the wallet. Nothing was sent.')
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a deposit the wallet fails to send after the approval says it was not sent', async ({ page, wallet }) => {
+  const approval = `0x${'a1'.repeat(32)}` as const
+  wallet.holdSends()
+  const { dialog, chains, amount } = await openDeposit(page, true)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
+  chains.mine(approval)
+  wallet.answerSend(approval)
+  await page.clock.fastForward(5_000)
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  wallet.failSend('Internal JSON-RPC error.')
+
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'The deposit was not sent. The approval went through, so the next try asks for the deposit only.Internal JSON-RPC error.',
+  )
+  await expect(dialog.getByRole('region', { name: 'Recent deposits' })).toHaveCount(0)
   expect(chains.unanswered()).toEqual([])
 })
 
