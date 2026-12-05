@@ -5,17 +5,8 @@ import { priceTick } from '@tape/core/market'
 import type { MarketSpec } from '@tape/core/market'
 import { checkCloseSize, checkPrice, closeIntent, closePrice, closeTif } from '@tape/trade/intent'
 import type { CloseExit } from '@tape/trade/intent'
-import {
-  checkStopLoss,
-  closeShare,
-  keptAfter,
-  leverageOf,
-  nearestTick,
-  pnlAt,
-  priceForRoe,
-  roeOf,
-} from '@tape/trade/position'
-import { checkProtect, protectIntent } from '@tape/trade/protect'
+import { closeShare, keptAfter, leverageOf, nearestTick, pnlAt, priceForRoe, roeOf } from '@tape/trade/position'
+import { protectIntent } from '@tape/trade/protect'
 import type { ExitWish } from '@tape/trade/protect'
 import type { AccountRef, Capabilities, OpenOrder, OrderExit, Position } from '@tape/trade/types'
 import { useTradeCommands } from '#/trade/hooks'
@@ -31,6 +22,7 @@ import { formatSigned } from './format'
 import { armedLeg, plainPrice, shownPrice, typed, useTouch } from './manage'
 import type { Touch } from './manage'
 import { closeSlippageBps } from './ticket-store'
+import { legCheck } from './leg-check'
 
 export type PositionTab = 'protect' | 'close'
 
@@ -111,30 +103,6 @@ function useScene({ position, spec, orders }: Ctx, touch: Touch | null) {
     dots: orders
       .filter((order) => order.symbol === spec.venueSymbol && order.exit === null && order.px !== null)
       .map((order) => ({ price: Number(order.px), side: order.side })),
-  }
-}
-
-function legCheck(ctx: Ctx, touch: Touch | null, leg: Leg, text: string) {
-  if (!text) return { error: undefined, warning: undefined }
-  const error = checkPrice(ctx.spec, text)
-  if (error) return { error, warning: undefined }
-  const px = parsePx(text, ctx.spec.scale)
-  const wish: ExitWish = { kind: 'set', px }
-  const keep: ExitWish = { kind: 'keep' }
-  const book = touch
-    ? {
-        bid: parsePx(plainPrice(ctx.spec, touch.bid), ctx.spec.scale),
-        ask: parsePx(plainPrice(ctx.spec, touch.ask), ctx.spec.scale),
-      }
-    : { bid: null, ask: null }
-  const errors = checkProtect(ctx.position.side, book, {
-    takeProfit: leg === 'tp' ? wish : keep,
-    stopLoss: leg === 'sl' ? wish : keep,
-  })
-  const direction = leg === 'tp' ? errors.takeProfit : errors.stopLoss
-  return {
-    error: direction,
-    warning: !direction && leg === 'sl' ? checkStopLoss(ctx.position, px, ctx.spec.scale.px) : undefined,
   }
 }
 
