@@ -4,7 +4,7 @@ import { fakeChains } from './chain'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid } from './hyperliquid'
 import { RECORDED_AT } from './replay/clock'
-import { ACCOUNTS, answerSend, holdSends } from './wallet'
+import { ACCOUNTS } from './wallet'
 
 /** Hyperliquid's testnet bridge and the USDC it takes on Arbitrum Sepolia, from Hyperliquid's bridge docs. */
 const ARBITRUM_SEPOLIA = 421614
@@ -77,10 +77,22 @@ test('a wallet that refuses the deposit gets the bridge transfer and nothing is 
       tx: {
         to: BRIDGE_USDC,
         data: encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [BRIDGE, 10_000_000n] }),
+        value: 0n,
         chainId: ARBITRUM_SEPOLIA,
       },
     },
   ])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a wallet that declines adding Arbitrum Sepolia is asked for no deposit', async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openDeposit(page)
+  await amount.fill('10')
+  wallet.rejectNextSwitch()
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('You declined in the wallet. Nothing was sent.')
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeEnabled()
+  expect(wallet.asked()).toEqual([{ kind: 'connect', account: 'alice' }])
   expect(chains.unanswered()).toEqual([])
 })
 
@@ -135,9 +147,9 @@ const SENT = `0x${'cd'.repeat(32)}` as const
 
 test('Escape and close keep the amount, and while the wallet signs only close leaves, keeping the deposit', async ({
   page,
-  wallet: _wallet,
+  wallet,
 }) => {
-  await page.addInitScript(holdSends)
+  wallet.holdSends()
   const { dialog, amount } = await openDeposit(page)
   const account = panel(page, 'Account')
   await amount.fill('10')
@@ -158,22 +170,22 @@ test('Escape and close keep the amount, and while the wallet signs only close le
 
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(dialog).toBeHidden()
-  await answerSend(page, SENT)
+  wallet.answerSend(SENT)
   await expect(account.getByRole('button', { name: 'Depositing 10 USDC confirming' })).toBeVisible()
 })
 
 test('a sent deposit lets the trader leave, waits beside Deposit, and Deposit opens the form again', async ({
   page,
-  wallet: _wallet,
+  wallet,
 }) => {
-  await page.addInitScript(holdSends)
+  wallet.holdSends()
   const { dialog, chains, hyperliquid, amount } = await openDeposit(page)
   const account = panel(page, 'Account')
   await amount.fill('10')
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
   await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
   chains.mine(SENT)
-  await answerSend(page, SENT)
+  wallet.answerSend(SENT)
 
   const slip = dialog.getByRole('region', { name: 'Deposit slip' })
   const answers = slip.getByRole('list', { name: 'Answers' }).getByRole('listitem')
@@ -214,14 +226,14 @@ test('a sent deposit lets the trader leave, waits beside Deposit, and Deposit op
   )
 })
 
-test('a deposit the chain reverts says so, and that the USDC stayed', async ({ page, wallet: _wallet }) => {
-  await page.addInitScript(holdSends)
+test('a deposit the chain reverts says so, and that the USDC stayed', async ({ page, wallet }) => {
+  wallet.holdSends()
   const { dialog, chains, amount } = await openDeposit(page)
   await amount.fill('10')
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
   await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
   chains.mine(SENT, 'reverted')
-  await answerSend(page, SENT)
+  wallet.answerSend(SENT)
 
   const slip = dialog.getByRole('region', { name: 'Deposit slip' })
   await expect(slip.getByRole('alert')).toHaveText(
@@ -230,6 +242,25 @@ test('a deposit the chain reverts says so, and that the USDC stayed', async ({ p
   await expect(slip.locator('dt:text-is("You receive") + dd')).toHaveText('Nothing')
   await expect(dialog.getByRole('region', { name: 'Deposits' }).getByRole('button')).toHaveText(
     /^10 USDC · Arbitrum Sepolia · [\d:]{8}Reverted$/,
+  )
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a deposit the wallet replaced with another transaction says nothing was deposited', async ({ page, wallet }) => {
+  wallet.holdSends()
+  const { dialog, chains, amount } = await openDeposit(page)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  chains.replace(SENT, `0x${'ef'.repeat(32)}`, 'replaced')
+  wallet.answerSend(SENT)
+
+  const slip = dialog.getByRole('region', { name: 'Deposit slip' })
+  await expect(slip.getByRole('alert')).toHaveText(
+    'The wallet replaced this transaction on Arbitrum Sepolia. Nothing was deposited.Check the wallet’s activity before you deposit again.',
+  )
+  await expect(dialog.getByRole('region', { name: 'Deposits' }).getByRole('button')).toHaveText(
+    /^10 USDC · Arbitrum Sepolia · [\d:]{8}Replaced$/,
   )
   expect(chains.unanswered()).toEqual([])
 })

@@ -1,7 +1,7 @@
 import { concat, getAddress, hashDomain, hashStruct, keccak256, numberToHex } from 'viem'
 import type { Address, Hex, TypedDataDomain, TypedDataParameter } from 'viem'
 import { mnemonicToAccount } from 'viem/accounts'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext } from '@playwright/test'
 
 /** Foundry's default mnemonic, so the addresses are the ones Anvil prints. */
 const ANVIL_MNEMONIC = 'test test test test test test test test test test test junk'
@@ -27,6 +27,7 @@ interface SignRequest extends TypedData {
 interface Transaction {
   readonly to: Address
   readonly data: Hex
+  readonly value: bigint
   readonly chainId: number | null
 }
 
@@ -57,6 +58,16 @@ export interface Wallet {
   unanswered: () => readonly string[]
   /** The next connect request is refused with EIP-1193's 4001, as when the trader says no in the popup. */
   rejectNextConnect: () => void
+  /** The next signature request is refused with EIP-1193's 4001, as when the trader says no in the popup. */
+  rejectNextSign: () => void
+  /** The next chain switch or chain add the wallet would prompt for is refused with EIP-1193's 4001. */
+  rejectNextSwitch: () => void
+  /** From now on each transaction waits in the wallet, as while its owner reads the prompt, until answerSend or rejectSend answers it. */
+  holdSends: () => void
+  /** Answers the oldest waiting transaction with this hash, or the next one sent. */
+  answerSend: (hash: Hex) => void
+  /** Refuses the oldest waiting transaction with EIP-1193's 4001, or the next one sent. */
+  rejectSend: () => void
   holdNextConnect: () => () => void
   /** Holds the nth signature request from now until the returned release is called. */
   holdSign: (nth: number) => () => void
@@ -119,6 +130,11 @@ export async function installWallet(context: BrowserContext, names: readonly str
     signs: 0,
     signHold: null as { readonly at: number; readonly until: Promise<void> } | null,
     unstable: false,
+    rejectSign: false,
+    rejectSwitch: false,
+    holdingSends: false,
+    waitingSends: [] as ((reply: Reply) => void)[],
+    sendReplies: [] as Reply[],
   }
   const accounts = () => (state.connected ? [ACCOUNTS[state.selected]] : [])
   const emit = async (events: readonly Emit[]) => {
@@ -168,6 +184,10 @@ export async function installWallet(context: BrowserContext, names: readonly str
               message: `Unrecognized chain ID "${numberToHex(to)}". Try adding the chain using wallet_addEthereumChain first.`,
             },
           }
+        if (state.rejectSwitch) {
+          state.rejectSwitch = false
+          return { error: { code: USER_REJECTED, message: 'User rejected the request.' } }
+        }
         state.asked.push({ kind: 'switch-chain', from: state.chainId, to })
         if (to === state.chainId) return { result: null, emit: [] }
         state.chainId = to
@@ -176,6 +196,10 @@ export async function installWallet(context: BrowserContext, names: readonly str
       // MetaMask switches to a chain it adds in the same prompt.
       case 'wallet_addEthereumChain': {
         const to = Number((params[0] as { chainId: Hex }).chainId)
+        if (state.rejectSwitch) {
+          state.rejectSwitch = false
+          return { error: { code: USER_REJECTED, message: 'User rejected the request.' } }
+        }
         state.asked.push({ kind: 'add-chain', from: state.chainId, to })
         state.chains.add(to)
         if (to === state.chainId) return { result: null, emit: [] }
@@ -191,6 +215,10 @@ export async function installWallet(context: BrowserContext, names: readonly str
         state.signs += 1
         const signNumber = state.signs
         if (state.signHold?.at === signNumber) await state.signHold.until
+        if (state.rejectSign) {
+          state.rejectSign = false
+          return { error: { code: USER_REJECTED, message: 'User rejected the request.' } }
+        }
         state.asked.push({
           kind: 'sign',
           from,
@@ -202,21 +230,35 @@ export async function installWallet(context: BrowserContext, names: readonly str
         return { result: state.unstable && signNumber % 2 === 0 ? otherSignature(signature) : signature, emit: [] }
       }
       case 'eth_sendTransaction': {
-        const tx = params[0] as { from: string; to: Address; data: Hex; chainId?: Hex }
+        const tx = params[0] as { from: string; to: Address; data: Hex; value?: Hex; chainId?: Hex }
         const from = accountOf(tx.from)
         if (!from) return { error: { code: UNAUTHORIZED, message: `The test wallet does not hold ${tx.from}` } }
         state.asked.push({
           kind: 'send',
           from,
           chainId: state.chainId,
-          tx: { to: getAddress(tx.to), data: tx.data, chainId: tx.chainId ? Number(tx.chainId) : null },
+          tx: {
+            to: getAddress(tx.to),
+            data: tx.data,
+            value: BigInt(tx.value ?? '0x0'),
+            chainId: tx.chainId ? Number(tx.chainId) : null,
+          },
         })
-        return { error: { code: USER_REJECTED, message: 'The test wallet only reads' } }
+        if (!state.holdingSends) return { error: { code: USER_REJECTED, message: 'The test wallet only reads' } }
+        const early = state.sendReplies.shift()
+        if (early) return early
+        return new Promise<Reply>((resolve) => state.waitingSends.push(resolve))
       }
       default:
         state.unanswered.push(method)
         return { error: { code: UNSUPPORTED, message: `The test wallet does not answer ${method}` } }
     }
+  }
+
+  const replySend = (reply: Reply) => {
+    const waiting = state.waitingSends.shift()
+    if (waiting) waiting(reply)
+    else state.sendReplies.push(reply)
   }
 
   await context.exposeBinding(BINDING, (_source, request: Request) => answer(request))
@@ -240,6 +282,17 @@ export async function installWallet(context: BrowserContext, names: readonly str
     rejectNextConnect: () => {
       state.reject = true
     },
+    rejectNextSign: () => {
+      state.rejectSign = true
+    },
+    rejectNextSwitch: () => {
+      state.rejectSwitch = true
+    },
+    holdSends: () => {
+      state.holdingSends = true
+    },
+    answerSend: (hash) => replySend({ result: hash, emit: [] }),
+    rejectSend: () => replySend({ error: { code: USER_REJECTED, message: 'User rejected the request.' } }),
     holdNextConnect: () => {
       let release = () => {}
       state.hold = new Promise((resolve) => {
@@ -319,23 +372,3 @@ function provider({
   window.addEventListener('eip6963:requestProvider', announce)
   announce()
 }
-
-/**
- * An init script that keeps every transaction the page sends unanswered, as a wallet does while its owner reads
- * the prompt, until `answerSend` gives it a hash. The held send never reaches `asked`.
- */
-export function holdSends() {
-  const hold = () => {
-    const wallet = (window as { ethereum?: { request: (r: { method: string }) => Promise<unknown> } }).ethereum
-    if (!wallet) return void setTimeout(hold, 0)
-    const ask = wallet.request.bind(wallet)
-    wallet.request = (args) =>
-      args.method === 'eth_sendTransaction'
-        ? new Promise((resolve) => Object.assign(window, { answerSend: resolve }))
-        : ask(args)
-  }
-  hold()
-}
-
-export const answerSend = (page: Page, hash: Hex) =>
-  page.evaluate((sent) => (window as unknown as { answerSend: (hash: string) => void }).answerSend(sent), hash)

@@ -31,11 +31,14 @@ const NOTHING: Holdings = { native: 0n, tokens: {} }
 const GAS = 60_000n
 const GWEI = 1_000_000_000n
 const LAYERZERO_FEE = 10n ** 14n
+/** viem calls a replacement sent to its own sender with no value cancelled, so a replaced one goes elsewhere. */
+const ELSEWHERE = `0x${'0'.repeat(39)}1`
 
 export async function fakeChains(page: Page, network: Network) {
   const holdings = new Map<string, Holdings>()
   const unanswered: string[] = []
   const mined = new Map<Hex, 'success' | 'reverted'>()
+  const replacements = new Map<Hex, { readonly by: Hex; readonly reason: 'repriced' | 'replaced' }>()
   const held = (chainId: number, owner: Address) => holdings.get(`${chainId}:${owner.toLowerCase()}`) ?? NOTHING
 
   const call = (chainId: number, { to, data }: Call): Hex => {
@@ -117,6 +120,15 @@ export async function fakeChains(page: Page, network: Network) {
     s: `0x${'1'.repeat(64)}`,
   })
 
+  const minedReplacement = (chainId: number, by: Hex, reason: 'repriced' | 'replaced') => ({
+    ...pending(chainId, by),
+    blockHash: `0x${'b1'.repeat(32)}`,
+    blockNumber: numberToHex(1_000_001),
+    transactionIndex: '0x0',
+    maxFeePerGas: numberToHex(2n * GWEI),
+    ...(reason === 'replaced' ? { to: ELSEWHERE } : {}),
+  })
+
   const answer = (chainId: number, method: string, params: readonly unknown[]): unknown => {
     switch (method) {
       case 'eth_chainId':
@@ -139,8 +151,18 @@ export async function fakeChains(page: Page, network: Network) {
         return pending(chainId, params[0] as Hex)
       case 'eth_getTransactionReceipt':
         return mined.has(params[0] as Hex) ? receipt(chainId, params[0] as Hex) : null
-      case 'eth_getBlockByNumber':
-        return { number: numberToHex(1_000_000), baseFeePerGas: numberToHex(GWEI), timestamp: '0x0', transactions: [] }
+      case 'eth_getBlockByNumber': {
+        const full = params[1] === true
+        const found = [...replacements.values()]
+        return {
+          number: numberToHex(1_000_000),
+          baseFeePerGas: numberToHex(GWEI),
+          timestamp: '0x0',
+          transactions: full
+            ? found.map(({ by, reason }) => minedReplacement(chainId, by, reason))
+            : found.map(({ by }) => by),
+        }
+      }
       default:
         unanswered.push(method)
         return null
@@ -162,6 +184,11 @@ export async function fakeChains(page: Page, network: Network) {
       holdings.set(`${chainId}:${owner.toLowerCase()}`, balances),
     /** The chains hold a receipt for this transaction from now on, one block later. */
     mine: (hash: Hex, status: 'success' | 'reverted' = 'success') => mined.set(hash, status),
+    /** The wallet sent `by` in place of `hash` with the same nonce, as a speed-up (`repriced`) or another call (`replaced`), and the chains mined `by`. */
+    replace: (hash: Hex, by: Hex, reason: 'repriced' | 'replaced') => {
+      replacements.set(hash, { by, reason })
+      mined.set(by, 'success')
+    },
     unanswered: () => [...unanswered],
   }
 }

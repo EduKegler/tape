@@ -126,6 +126,18 @@ test('a withdrawal Hyperliquid refuses says the USDC stayed, with the venue word
   await expectAccessible(page)
 })
 
+test('a withdrawal declined in the wallet sends nothing and keeps the form', async ({ page, wallet }) => {
+  const { hyperliquid, dialog, amount } = await openWithdraw(page)
+  await amount.fill('10')
+  wallet.rejectNextSign()
+  await dialog.getByRole('button', { name: 'Withdraw 10 USDC to Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('Declined in the walletNothing was sent.')
+  await expect(dialog.getByRole('button', { name: 'Withdraw 10 USDC to Arbitrum Sepolia' })).toBeEnabled()
+  await expectAccessible(page)
+  expect(wallet.askedFor('sign')).toEqual([])
+  expect(withdrawals(hyperliquid.sent)).toEqual([])
+})
+
 test('a withdrawal with no answer sends again only when the trader asks', async ({ page, wallet: _wallet }) => {
   const { hyperliquid, dialog, amount } = await openWithdraw(page)
   hyperliquid.exchange = () => ({ abort: 'timedout' })

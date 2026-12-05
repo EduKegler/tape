@@ -112,6 +112,28 @@ test('a network switch with the ticket open signs the approval for the new netwo
   expect(hyperliquid.sent.map((body) => body.action.signatureChainId)).toEqual(['0x66eee'])
 })
 
+test('enabling Hyperliquid declined in the wallet says so, keeps Enable trading offered, signs and sends nothing, and the next try enables it', async ({
+  page,
+  wallet,
+}) => {
+  const { hyperliquid, ticket } = await connect(page)
+  wallet.rejectNextSign()
+  await ticket.getByRole('button', { name: 'Enable trading' }).click()
+  await expect(ticket.getByRole('alert')).toContainText('You declined in the wallet.')
+  await expect(ticket.getByRole('button', { name: 'Enable trading' })).toBeEnabled()
+  await expectAccessible(page)
+  expect(wallet.askedFor('sign')).toEqual([])
+  expect(hyperliquid.sent).toEqual([])
+
+  await ticket.getByRole('button', { name: 'Enable trading' }).click()
+  await expect(ticket.getByRole('button', { name: 'Enable trading' })).toHaveCount(0)
+  await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
+  expect(wallet.askedFor('sign').map((ask) => ask.typedData.primaryType)).toEqual([
+    'HyperliquidTransaction:ApproveAgent',
+  ])
+  expect(hyperliquid.sent.map((body) => body.action.type)).toEqual(['approveAgent'])
+})
+
 for (const [side, toggle] of [
   ['Buy', 'Buy / Long'],
   ['Sell', 'Sell / Short'],

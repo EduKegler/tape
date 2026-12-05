@@ -160,6 +160,24 @@ test('a revoke Hyperliquid refuses keeps the key and says so', async ({ page, wa
   await expectAccessible(page)
 })
 
+test('a revoke declined in the wallet keeps the key and says so', async ({ page, wallet }) => {
+  const { hyperliquid, account } = await holding(page)
+  const ticket = panel(page, 'Order ticket')
+  wallet.rejectNextSign()
+  await account.getByRole('button', { name: 'Revoke trading key' }).click()
+  await account.getByRole('button', { name: 'Revoke key' }).click()
+  await expect(account.getByRole('alert')).toContainText(
+    'Not revoked. The key stays on this device. You declined in the wallet.',
+  )
+  await expect(account.getByRole('button', { name: 'Revoke trading key' })).toBeEnabled()
+  await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
+  await expectAccessible(page)
+  expect(agentApprovals(hyperliquid.sent)).toHaveLength(1)
+  expect(wallet.askedFor('sign').map((ask) => ask.typedData.primaryType)).toEqual([
+    'HyperliquidTransaction:ApproveAgent',
+  ])
+})
+
 test('leverage starts at the position leverage and refuses a value out of range in the field', async ({
   page,
   wallet: _wallet,
