@@ -224,6 +224,7 @@ export function useAccountView(ref: AccountRef | null) {
   )
   return {
     view: query.data,
+    readAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : null,
     error: query.error?.error ?? null,
     isFetching: query.isFetching,
     retry: () => void query.refetch(),

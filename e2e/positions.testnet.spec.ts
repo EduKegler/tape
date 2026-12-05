@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid, replyOf } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
@@ -446,4 +446,40 @@ test('a trailing stop row reads its activation and how far it trails', async ({ 
     /Stops at 75,563 · trails 800 USDC/,
     /Activates 90,000 · trails 10%/,
   ])
+})
+
+const noAccountAnswer = (route: Route) =>
+  (route.request().postDataJSON() as { type: string }).type === 'clearinghouseState'
+    ? route.abort('timedout')
+    : route.fallback()
+
+test('an account read that fails after a good one keeps the positions marked with their read time', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { account } = await holding(page, [BTC_LONG], [RESTING])
+  await page.route('https://api.hyperliquid-testnet.xyz/info', noAccountAnswer)
+  await page.clock.fastForward(10_000)
+  await expect(account.getByRole('alert')).toHaveText('Could not read the account. The venue did not answer. Retry')
+  await expect(account.getByText(/^Read \d{2}:\d{2}:\d{2} UTC · \d+ s old$/)).toBeVisible()
+  const row = account.getByRole('row').filter({ hasText: 'BTC' })
+  await expect(row.getByRole('button', { name: 'Close', exact: true })).toBeEnabled()
+  await expect(row.getByRole('button', { name: 'Add TP/SL to BTC' })).toBeDisabled()
+  await expect(account.getByRole('button', { name: 'Close all 1' })).toBeEnabled()
+  await account.getByRole('radio', { name: 'Orders 1' }).click()
+  await expect(account.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled()
+  await expect(account.getByRole('button', { name: 'Move', exact: true })).toBeDisabled()
+  await expect(account.getByRole('button', { name: 'Cancel all' })).toBeEnabled()
+})
+
+test('a failed read after an empty one does not say there is no account', async ({ page, wallet: _wallet }) => {
+  await fakeHyperliquid(page, 'testnet')
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
+  const account = panel(page, 'Account')
+  await expect(account.getByText('No account on this venue yet. Deposit to start.')).toBeVisible()
+  await page.route('https://api.hyperliquid-testnet.xyz/info', noAccountAnswer)
+  await page.clock.fastForward(10_000)
+  await expect(account.getByRole('alert')).toHaveText('Could not read the account. The venue did not answer. Retry')
+  await expect(account.getByText('No account on this venue yet')).toHaveCount(0)
 })
