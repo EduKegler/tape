@@ -7,8 +7,16 @@ import { useWashCount } from './wash'
 export function TradeNote({ error }: { error: TradeError | null }) {
   if (!error) return null
   const { title, detail } = describeError(error)
+  return <Note kind={error.kind} title={title} detail={detail} />
+}
+
+export function RefusalNote({ detail }: { detail: string }) {
+  return <Note kind="refused-here" title="Not sent. Fix this first." detail={detail} />
+}
+
+function Note({ kind, title, detail }: { kind: string; title: string; detail: string | null }) {
   return (
-    <div role="alert" data-trade-error={error.kind} className="flex gap-1.5 text-sm text-level1">
+    <div role="alert" data-trade-error={kind} className="flex gap-1.5 text-sm text-level1">
       <ErrorMark />
       <div className="min-w-0">
         <p>{title}</p>

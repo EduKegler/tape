@@ -38,7 +38,7 @@ import type { Slice } from '@tape/trade/scale-order'
 import { estimateLiquidation } from '@tape/trade/liquidation'
 import type { Entry } from '@tape/trade/liquidation'
 import { accountKey, isTif, toBps } from '@tape/trade/types'
-import type { AccountRef, Capabilities, Side, Tif, TradeError } from '@tape/trade/types'
+import type { AccountRef, Capabilities, Side, Tif } from '@tape/trade/types'
 import type { MarginReading, TradeSession } from '#/trade/hooks'
 import { useAccountView, useMarginReading, useTradeCommands, useTradeSession } from '#/trade/hooks'
 import { sendsOrders } from '#/trade/config'
@@ -53,7 +53,7 @@ import { STALE_AFTER_MS } from './panel-state'
 import { TopicStatus } from './PanelStatus'
 import { Button, Checkbox, Input, Select } from './primitives'
 import { marketQuery } from './queries'
-import { OrderNote, TradeNote } from './TradeNote'
+import { OrderNote, RefusalNote } from './TradeNote'
 import { markSent, proposedPrice, sentDrafts, SLIPPAGE_STEPS, slippageBps } from './ticket-store'
 import { HOLDS, PHASE_LABEL, phaseOf } from './ticket-phase'
 import type { Phase } from './ticket-phase'
@@ -209,7 +209,7 @@ function TicketForm({
 }) {
   const [side, setSide] = useState<Side>('buy')
   const [kind, setKind] = useState<Kind>('limit')
-  const [built, setBuilt] = useState<TradeError | null>(null)
+  const [refusal, setRefusal] = useState<{ readonly draft: string; readonly detail: string } | null>(null)
   const reduceOnlyOutsideTrailing = useRef(false)
   const [protect, setProtect] = useState(false)
   const touch = useFrame(
@@ -256,8 +256,8 @@ function TicketForm({
       if (!ref || !canSend || HOLDS.has(phaseOf(here, placing, sent, draftOf(value)))) return
       const result = build(value)
       if (!result.ok) {
-        setBuilt({
-          kind: 'invalid-order',
+        setRefusal({
+          draft: draftOf(value),
           detail: Object.entries(result.errors)
             .map(
               ([field, message]) =>
@@ -268,7 +268,7 @@ function TicketForm({
         return
       }
       if (!run({ kind: 'place', intent: result.intent })) return
-      setBuilt(null)
+      setRefusal(null)
       markSent(accountKey(ref), draftOf(value))
     },
   })
@@ -698,7 +698,7 @@ function TicketForm({
                   )}
                   {ref && <VenueAvailable account={ref} />}
                 </dl>
-                {built && <TradeNote error={built} />}
+                {refusal && refusal.draft === draftOf(values) && <RefusalNote detail={refusal.detail} />}
                 {here.command && <OrderNote error={here.error} outcome={here.outcome} lookup={here.lookup} />}
                 <SubmitArea
                   summary={summary}
