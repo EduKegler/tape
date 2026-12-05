@@ -245,3 +245,22 @@ test('a deposit the chain reverts says so, and that the USDC stayed', async ({ p
   )
   expect(chains.unanswered()).toEqual([])
 })
+
+test('a deposit the wallet replaced with another transaction says nothing was deposited', async ({ page, wallet }) => {
+  wallet.holdSends()
+  const { dialog, chains, amount } = await openDeposit(page)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  chains.replace(SENT, `0x${'ef'.repeat(32)}`, 'replaced')
+  wallet.answerSend(SENT)
+
+  const slip = dialog.getByRole('region', { name: 'Deposit slip' })
+  await expect(slip.getByRole('alert')).toHaveText(
+    'The wallet replaced this transaction on Arbitrum Sepolia. Nothing was deposited.Check the wallet’s activity before you deposit again.',
+  )
+  await expect(dialog.getByRole('region', { name: 'Deposits' }).getByRole('button')).toHaveText(
+    /^10 USDC · Arbitrum Sepolia · [\d:]{8}Replaced$/,
+  )
+  expect(chains.unanswered()).toEqual([])
+})
