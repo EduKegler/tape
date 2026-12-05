@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
+import type { Network } from '@tape/core/ids'
 import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid, replyOf } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
@@ -72,8 +73,8 @@ const SIZED_TAKE_PROFIT = order('BTC', 43, {
   isPositionTpsl: false,
 })
 
-async function holding(page: Page, positions: readonly unknown[], orders: readonly unknown[]) {
-  const hyperliquid = await fakeHyperliquid(page, 'testnet')
+async function holding(page: Page, network: Network, positions: readonly unknown[], orders: readonly unknown[]) {
+  const hyperliquid = await fakeHyperliquid(page, network)
   hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state(positions), frontendOpenOrders: orders }
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const ticket = panel(page, 'Order ticket')
@@ -89,420 +90,507 @@ async function holding(page: Page, positions: readonly unknown[], orders: readon
 const answering = (replies: Record<number, ReturnType<typeof replyOf>[]>) => (body: ExchangeBody) =>
   replies[body.action.orders?.[0]?.a ?? -1]?.shift() ?? replyOf('close')
 
-const writes = (sent: readonly ExchangeBody[]) => sent.filter((body) => body.action.type !== 'approveAgent')
+const SETUP = new Set(['approveAgent', 'approveBuilderFee'])
+const writes = (sent: readonly ExchangeBody[]) => sent.filter((body) => !SETUP.has(body.action.type))
 
-test('a take profit set on the ruler goes out for the whole position', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  await account.getByRole('button', { name: 'Add TP/SL to BTC' }).click()
-  const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
-  await expect(ruler.getByRole('slider', { name: 'Take profit' })).toHaveAttribute('aria-valuetext', 'not set')
-  await expect(ruler.getByRole('button', { name: 'Set TP/SL' })).toBeDisabled()
-  await settled(page)
-  await expectAccessible(page)
+test(
+  'a take profit set on the ruler goes out for the whole position',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    await account.getByRole('button', { name: 'Add TP/SL to BTC' }).click()
+    const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+    await expect(ruler.getByRole('slider', { name: 'Take profit' })).toHaveAttribute('aria-valuetext', 'not set')
+    await expect(ruler.getByRole('button', { name: 'Set TP/SL' })).toBeDisabled()
+    await settled(page)
+    await expectAccessible(page)
 
-  await ruler.getByRole('textbox', { name: 'Take profit price' }).fill('84000')
-  // 20x on 0.01 at 80,000 puts 40 USDC of margin up, so 4,000 up on 0.01 earns 40 USDC, 100% of it.
-  await expect(ruler.getByRole('textbox', { name: 'Take profit return on margin' })).toHaveValue('100')
-  await expect(ruler.getByText('Profit +40.00 USDC')).toBeVisible()
-  await ruler.getByRole('button', { name: 'Set TP 84,000' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  const [sent] = writes(hyperliquid.sent)
-  expect(sent?.action).toMatchObject({ type: 'order', grouping: 'positionTpsl' })
-  expect(sent?.action.orders).toEqual([
-    expect.objectContaining({
-      a: BTC,
-      b: false,
-      s: '0',
-      r: true,
-      t: { trigger: expect.objectContaining({ triggerPx: '84000', tpsl: 'tp' }) },
-    }),
-  ])
-})
+    await ruler.getByRole('textbox', { name: 'Take profit price' }).fill('84000')
+    // 20x on 0.01 at 80,000 puts 40 USDC of margin up, so 4,000 up on 0.01 earns 40 USDC, 100% of it.
+    await expect(ruler.getByRole('textbox', { name: 'Take profit return on margin' })).toHaveValue('100')
+    await expect(ruler.getByText('Profit +40.00 USDC')).toBeVisible()
+    await ruler.getByRole('button', { name: 'Set TP 84,000' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    const [sent] = writes(hyperliquid.sent)
+    expect(sent?.action).toMatchObject({ type: 'order', grouping: 'positionTpsl' })
+    expect(sent?.action.orders).toEqual([
+      expect.objectContaining({
+        a: BTC,
+        b: false,
+        s: '0',
+        r: true,
+        t: { trigger: expect.objectContaining({ triggerPx: '84000', tpsl: 'tp' }) },
+      }),
+    ])
+  },
+)
 
-test('an armed take profit moves five ticks per arrow and goes out as a modify', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [TAKE_PROFIT])
-  await account.getByRole('button', { name: 'BTC take profit and stop loss 84,000 / —' }).click()
-  const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
-  await expect(ruler.getByText('Armed 84,000')).toBeVisible()
-  const handle = ruler.getByRole('slider', { name: 'Take profit' })
-  await handle.focus()
-  await page.keyboard.press('ArrowRight')
-  // Five significant figures leave a one dollar tick at 84,000.
-  await expect(handle).toHaveAttribute('aria-valuenow', '84005')
-  await page.keyboard.press('Shift+ArrowLeft')
-  await expect(handle).toHaveAttribute('aria-valuenow', '83955')
-  await ruler.getByRole('button', { name: 'Replace TP 83,955' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
-    type: 'batchModify',
-    modifies: [
-      { oid: 42, order: { a: BTC, t: { trigger: expect.objectContaining({ triggerPx: '83955', tpsl: 'tp' }) } } },
-    ],
-  })
-})
+test(
+  'an armed take profit moves five ticks per arrow and goes out as a modify',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [TAKE_PROFIT])
+    await account.getByRole('button', { name: 'BTC take profit and stop loss 84,000 / —' }).click()
+    const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+    await expect(ruler.getByText('Armed 84,000')).toBeVisible()
+    const handle = ruler.getByRole('slider', { name: 'Take profit' })
+    await handle.focus()
+    await page.keyboard.press('ArrowRight')
+    // Five significant figures leave a one dollar tick at 84,000.
+    await expect(handle).toHaveAttribute('aria-valuenow', '84005')
+    await page.keyboard.press('Shift+ArrowLeft')
+    await expect(handle).toHaveAttribute('aria-valuenow', '83955')
+    await ruler.getByRole('button', { name: 'Replace TP 83,955' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+      type: 'batchModify',
+      modifies: [
+        { oid: 42, order: { a: BTC, t: { trigger: expect.objectContaining({ triggerPx: '83955', tpsl: 'tp' }) } } },
+      ],
+    })
+  },
+)
 
-test('Escape closes the ruler and gives focus back to its trigger', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  const trigger = account.getByRole('button', { name: 'Add TP/SL to BTC' })
-  await trigger.click()
-  const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
-  await expect(ruler).toBeVisible()
-  await expect(ruler.getByRole('slider', { name: 'Take profit' })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(ruler).toHaveCount(0)
-  await expect(trigger).toBeFocused()
-  expect(writes(hyperliquid.sent)).toEqual([])
-})
+test(
+  'Escape closes the ruler and gives focus back to its trigger',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    const trigger = account.getByRole('button', { name: 'Add TP/SL to BTC' })
+    await trigger.click()
+    const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+    await expect(ruler).toBeVisible()
+    await expect(ruler.getByRole('slider', { name: 'Take profit' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(ruler).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    expect(writes(hyperliquid.sent)).toEqual([])
+  },
+)
 
-test('closing half at a limit rests one reduce-only order', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  await account.getByRole('button', { name: 'Close', exact: true }).click()
-  const close = page.getByRole('dialog', { name: /^BTC Long/ })
-  await expect(close.getByRole('button', { name: 'Close 0.01000 BTC at market' })).toBeVisible()
-  await close.getByRole('radio', { name: '50%' }).click()
-  await expect(close.getByRole('textbox', { name: 'Size to close' })).toHaveValue('0.00500')
-  await close.getByRole('radio', { name: 'Limit' }).click()
-  await close.getByRole('textbox', { name: 'Limit price' }).fill('81000')
-  // Half of 0.01 closed 1,000 above the 80,000 entry earns 5 USDC.
-  await expect(
-    close.getByText(/Rests as reduce only until it fills · Keeps 0\.00500 BTC · Est\. PnL \+5\.00 USDC/),
-  ).toBeVisible()
-  await close.getByRole('button', { name: 'Close 0.00500 BTC at 81,000' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  expect(writes(hyperliquid.sent)[0]?.action.orders).toEqual([
-    { a: BTC, b: false, p: '81000', s: '0.005', r: true, t: { limit: { tif: 'Gtc' } }, c: expect.any(String) },
-  ])
-})
+test(
+  'closing half at a limit rests one reduce-only order',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    await account.getByRole('button', { name: 'Close', exact: true }).click()
+    const close = page.getByRole('dialog', { name: /^BTC Long/ })
+    await expect(close.getByRole('button', { name: 'Close 0.01000 BTC at market' })).toBeVisible()
+    await close.getByRole('radio', { name: '50%' }).click()
+    await expect(close.getByRole('textbox', { name: 'Size to close' })).toHaveValue('0.00500')
+    await close.getByRole('radio', { name: 'Limit' }).click()
+    await close.getByRole('textbox', { name: 'Limit price' }).fill('81000')
+    // Half of 0.01 closed 1,000 above the 80,000 entry earns 5 USDC.
+    await expect(
+      close.getByText(/Rests as reduce only until it fills · Keeps 0\.00500 BTC · Est\. PnL \+5\.00 USDC/),
+    ).toBeVisible()
+    await close.getByRole('button', { name: 'Close 0.00500 BTC at 81,000' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action.orders).toEqual([
+      { a: BTC, b: false, p: '81000', s: '0.005', r: true, t: { limit: { tif: 'Gtc' } }, c: expect.any(String) },
+    ])
+  },
+)
 
-test('a close on its way keeps the ticket sending, and the ticket sends nothing until it answers', async ({
-  page,
-  wallet: _wallet,
-}) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  const answer = deferred<Answer>()
-  hyperliquid.exchange = () => answer.promise
-  await account.getByRole('button', { name: 'Close', exact: true }).click()
-  const close = page.getByRole('dialog', { name: /^BTC Long/ })
-  await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+test(
+  'a close on its way keeps the ticket sending, and the ticket sends nothing until it answers',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    const answer = deferred<Answer>()
+    hyperliquid.exchange = () => answer.promise
+    await account.getByRole('button', { name: 'Close', exact: true }).click()
+    const close = page.getByRole('dialog', { name: /^BTC Long/ })
+    await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
 
-  const ticket = panel(page, 'Order ticket')
-  await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeDisabled()
-  await ticket.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit())
-  expect(writes(hyperliquid.sent)).toHaveLength(1)
+    const ticket = panel(page, 'Order ticket')
+    await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+    await ticket.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit())
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
 
-  answer.resolve(replyOf('close'))
-  await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
-})
+    answer.resolve(replyOf('close'))
+    await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
+  },
+)
 
-test('a part of a position worth less than the venue minimum shows on the size field and sends nothing', async ({
-  page,
-  wallet: _wallet,
-}) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  await account.getByRole('button', { name: 'Close', exact: true }).click()
-  const close = page.getByRole('dialog', { name: /^BTC Long/ })
-  await close.getByRole('radio', { name: 'Limit' }).click()
-  await close.getByRole('textbox', { name: 'Limit price' }).fill('81000')
-  const size = close.getByRole('textbox', { name: 'Size to close' })
-  // Hyperliquid refuses an order worth under 10 USDC, as its error responses page says. 0.0001 at 81000 is 8.10.
-  await size.fill('0.0001')
-  await expect(size).toHaveAccessibleDescription(/^Must be worth at least 10\b/)
-  await expect(close.getByRole('button', { name: 'Close', exact: true })).toBeDisabled()
-  await size.fill('0.0002')
-  await expect(size).toHaveAccessibleDescription('')
-  expect(writes(hyperliquid.sent)).toEqual([])
-})
+test(
+  'a part of a position worth less than the venue minimum shows on the size field and sends nothing',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    await account.getByRole('button', { name: 'Close', exact: true }).click()
+    const close = page.getByRole('dialog', { name: /^BTC Long/ })
+    await close.getByRole('radio', { name: 'Limit' }).click()
+    await close.getByRole('textbox', { name: 'Limit price' }).fill('81000')
+    const size = close.getByRole('textbox', { name: 'Size to close' })
+    // Hyperliquid refuses an order worth under 10 USDC, as its error responses page says. 0.0001 at 81000 is 8.10.
+    await size.fill('0.0001')
+    await expect(size).toHaveAccessibleDescription(/^Must be worth at least 10\b/)
+    await expect(close.getByRole('button', { name: 'Close', exact: true })).toBeDisabled()
+    await size.fill('0.0002')
+    await expect(size).toHaveAccessibleDescription('')
+    expect(writes(hyperliquid.sent)).toEqual([])
+  },
+)
 
-test('a resting order moves to a typed price in place', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING])
-  await account.getByRole('radio', { name: 'Orders 1' }).click()
-  await account.getByRole('button', { name: 'Move', exact: true }).click()
-  const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
-  await expect(move.getByText('Hyperliquid moves it in place')).toBeVisible()
-  await expect(move.getByRole('button', { name: 'Move order' })).toBeDisabled()
-  await move.getByRole('textbox', { name: 'Price', exact: true }).fill('70500')
-  await move.getByRole('button', { name: 'Move to 70,500' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
-    type: 'batchModify',
-    modifies: [{ oid: 41, order: { a: BTC, b: true, p: '70500', s: '0.002', r: false, t: { limit: { tif: 'Gtc' } } } }],
-  })
-})
+test(
+  'a resting order moves to a typed price in place',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Move', exact: true }).click()
+    const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+    await expect(move.getByText('Hyperliquid moves it in place')).toBeVisible()
+    await expect(move.getByRole('button', { name: 'Move order' })).toBeDisabled()
+    await move.getByRole('textbox', { name: 'Price', exact: true }).fill('70500')
+    await move.getByRole('button', { name: 'Move to 70,500' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+      type: 'batchModify',
+      modifies: [
+        { oid: 41, order: { a: BTC, b: true, p: '70500', s: '0.002', r: false, t: { limit: { tif: 'Gtc' } } } },
+      ],
+    })
+  },
+)
 
-test('moving a take profit placed with the order moves that leg at its size', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [SIZED_TAKE_PROFIT])
-  await account.getByRole('radio', { name: 'Orders 1' }).click()
-  await account.getByRole('button', { name: 'Move', exact: true }).click()
-  const move = page.getByRole('dialog', { name: /^Move BTC Sell/ })
-  await move.getByRole('textbox', { name: 'Price', exact: true }).fill('86000')
-  await move.getByRole('button', { name: 'Move to 86,000' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
-    type: 'batchModify',
-    modifies: [
-      {
-        oid: 43,
-        order: {
-          a: BTC,
-          b: false,
-          s: '0.004',
-          r: true,
-          t: { trigger: expect.objectContaining({ triggerPx: '86000', tpsl: 'tp' }) },
+test(
+  'moving a take profit placed with the order moves that leg at its size',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [SIZED_TAKE_PROFIT])
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Move', exact: true }).click()
+    const move = page.getByRole('dialog', { name: /^Move BTC Sell/ })
+    await move.getByRole('textbox', { name: 'Price', exact: true }).fill('86000')
+    await move.getByRole('button', { name: 'Move to 86,000' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+      type: 'batchModify',
+      modifies: [
+        {
+          oid: 43,
+          order: {
+            a: BTC,
+            b: false,
+            s: '0.004',
+            r: true,
+            t: { trigger: expect.objectContaining({ triggerPx: '86000', tpsl: 'tp' }) },
+          },
         },
-      },
-    ],
-  })
-  expect(writes(hyperliquid.sent).some((body) => body.action.grouping === 'positionTpsl')).toBe(false)
-})
+      ],
+    })
+    expect(writes(hyperliquid.sent).some((body) => body.action.grouping === 'positionTpsl')).toBe(false)
+  },
+)
 
-test('a resting order that filled in part moves at the size still open', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING])
-  await account.getByRole('radio', { name: 'Orders 1' }).click()
-  await account.getByRole('button', { name: 'Move', exact: true }).click()
-  const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
-  await expect(move.getByRole('textbox', { name: 'Size' })).toHaveValue('0.002')
-  hyperliquid.account = { ...hyperliquid.account, frontendOpenOrders: [order('BTC', 41, { sz: '0.001' })] }
-  await page.clock.fastForward(10_000)
-  await expect(move.getByRole('textbox', { name: 'Size' })).toHaveValue('0.001')
-  await expect(move.getByRole('button', { name: 'Move order' })).toBeDisabled()
-  await move.getByRole('textbox', { name: 'Price', exact: true }).fill('70500')
-  await move.getByRole('button', { name: 'Move to 70,500' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
-    type: 'batchModify',
-    modifies: [{ oid: 41, order: { a: BTC, b: true, p: '70500', s: '0.001' } }],
-  })
-})
+test(
+  'a resting order that filled in part moves at the size still open',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Move', exact: true }).click()
+    const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+    await expect(move.getByRole('textbox', { name: 'Size' })).toHaveValue('0.002')
+    hyperliquid.account = { ...hyperliquid.account, frontendOpenOrders: [order('BTC', 41, { sz: '0.001' })] }
+    await page.clock.fastForward(10_000)
+    await expect(move.getByRole('textbox', { name: 'Size' })).toHaveValue('0.001')
+    await expect(move.getByRole('button', { name: 'Move order' })).toBeDisabled()
+    await move.getByRole('textbox', { name: 'Price', exact: true }).fill('70500')
+    await move.getByRole('button', { name: 'Move to 70,500' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({
+      type: 'batchModify',
+      modifies: [{ oid: 41, order: { a: BTC, b: true, p: '70500', s: '0.001' } }],
+    })
+  },
+)
 
-test('close all keeps its report after the last position closes', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  hyperliquid.exchange = () => replyOf('close')
-  await account.getByRole('button', { name: 'Close all 1' }).click()
-  const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
-  hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state([]) }
-  await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
+test(
+  'close all keeps its report after the last position closes',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    hyperliquid.exchange = () => replyOf('close')
+    await account.getByRole('button', { name: 'Close all 1' }).click()
+    const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+    hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state([]) }
+    await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
 
-  await expect(account.getByText('No open positions.')).toBeVisible()
-  // Hyperliquid testnet's recorded fill of a close: 0.00026 at 77648.0, of a 0.01 long from 80,000,
-  // so (77,648 - 80,000) x 0.00026 = -0.61 realized.
-  await expect(page.getByRole('dialog', { name: 'Closed 1 of 1 on Hyperliquid' }).getByRole('listitem')).toContainText(
-    'Filled 0.00026 BTC at 77,648-0.61',
-  )
-})
+    await expect(account.getByText('No open positions.')).toBeVisible()
+    // Hyperliquid testnet's recorded fill of a close: 0.00026 at 77648.0, of a 0.01 long from 80,000,
+    // so (77,648 - 80,000) x 0.00026 = -0.61 realized.
+    await expect(
+      page.getByRole('dialog', { name: 'Closed 1 of 1 on Hyperliquid' }).getByRole('listitem'),
+    ).toContainText('Filled 0.00026 BTC at 77,648-0.61')
+  },
+)
 
-test('close all reports each close and retries only the refused one', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG, ETH_SHORT], [])
-  hyperliquid.exchange = answering({ [BTC]: [replyOf('close')], [ETH]: [replyOf('reduceOnly'), replyOf('close')] })
-  await account.getByRole('button', { name: 'Close all 2' }).click()
-  const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
-  await expect(asking.getByText(/^One order each, so a refusal leaves the others closed\./)).toBeVisible()
-  await asking.getByRole('button', { name: 'Close 2 positions at market' }).click()
+test(
+  'close all reports each close and retries only the refused one',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG, ETH_SHORT], [])
+    hyperliquid.exchange = answering({ [BTC]: [replyOf('close')], [ETH]: [replyOf('reduceOnly'), replyOf('close')] })
+    await account.getByRole('button', { name: 'Close all 2' }).click()
+    const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+    await expect(asking.getByText(/^One order each, so a refusal leaves the others closed\./)).toBeVisible()
+    await asking.getByRole('button', { name: 'Close 2 positions at market' }).click()
 
-  const batch = page.getByRole('dialog', { name: 'Closed 1 of 2 on Hyperliquid' })
-  // Hyperliquid testnet's recorded fill of a close: 0.00026 at 77648.0.
-  await expect(batch.getByRole('listitem').filter({ hasText: 'BTC' })).toContainText('Filled 0.00026 BTC at 77,648')
-  await expect(batch.getByRole('listitem').filter({ hasText: 'ETH' })).toContainText(
-    'RefusedReduce only order would increase position. asset=3',
-  )
-  await batch.getByRole('button', { name: 'Try ETH again' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(3)
-  expect(writes(hyperliquid.sent).map((body) => body.action.orders?.[0]?.a)).toEqual([BTC, ETH, ETH])
-})
+    const batch = page.getByRole('dialog', { name: 'Closed 1 of 2 on Hyperliquid' })
+    // Hyperliquid testnet's recorded fill of a close: 0.00026 at 77648.0.
+    await expect(batch.getByRole('listitem').filter({ hasText: 'BTC' })).toContainText('Filled 0.00026 BTC at 77,648')
+    await expect(batch.getByRole('listitem').filter({ hasText: 'ETH' })).toContainText(
+      'RefusedReduce only order would increase position. asset=3',
+    )
+    await batch.getByRole('button', { name: 'Try ETH again' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(3)
+    expect(writes(hyperliquid.sent).map((body) => body.action.orders?.[0]?.a)).toEqual([BTC, ETH, ETH])
+  },
+)
 
-test('cancel all names the TP/SL legs it would take off', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING, TAKE_PROFIT])
-  hyperliquid.exchange = () => replyOf('cancel')
-  await account.getByRole('radio', { name: 'Orders 2' }).click()
-  await account.getByRole('button', { name: 'Cancel all' }).click()
-  const batch = page.getByRole('dialog', { name: 'Cancel orders on Hyperliquid' })
-  await expect(batch.getByRole('radio', { name: 'BTC 2' })).toHaveAttribute('aria-checked', 'true')
-  await expect(
-    batch.getByText('1 of these is a TP/SL leg. Canceling leaves those positions unprotected.'),
-  ).toBeVisible()
-  await settled(page)
-  await expectAccessible(page)
-  await batch.getByRole('button', { name: 'Cancel 2 orders' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  expect(writes(hyperliquid.sent)[0]?.action).toEqual({
-    type: 'cancel',
-    cancels: [
-      { a: BTC, o: 41 },
-      { a: BTC, o: 42 },
-    ],
-  })
-})
+test(
+  'cancel all names the TP/SL legs it would take off',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING, TAKE_PROFIT])
+    hyperliquid.exchange = () => replyOf('cancel')
+    await account.getByRole('radio', { name: 'Orders 2' }).click()
+    await account.getByRole('button', { name: 'Cancel all' }).click()
+    const batch = page.getByRole('dialog', { name: 'Cancel orders on Hyperliquid' })
+    await expect(batch.getByRole('radio', { name: 'BTC 2' })).toHaveAttribute('aria-checked', 'true')
+    await expect(
+      batch.getByText('1 of these is a TP/SL leg. Canceling leaves those positions unprotected.'),
+    ).toBeVisible()
+    await settled(page)
+    await expectAccessible(page)
+    await batch.getByRole('button', { name: 'Cancel 2 orders' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toEqual({
+      type: 'cancel',
+      cancels: [
+        { a: BTC, o: 41 },
+        { a: BTC, o: 42 },
+      ],
+    })
+  },
+)
 
-test('cancel all keeps its answer after the last order goes', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING])
-  hyperliquid.exchange = () => replyOf('cancel')
-  await account.getByRole('radio', { name: 'Orders 1' }).click()
-  await account.getByRole('button', { name: 'Cancel all' }).click()
-  const cancel = page.getByRole('dialog', { name: 'Cancel orders on Hyperliquid' })
-  hyperliquid.account = { ...hyperliquid.account, frontendOpenOrders: [] }
-  await cancel.getByRole('button', { name: 'Cancel 1 order' }).click()
+test(
+  'cancel all keeps its answer after the last order goes',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    hyperliquid.exchange = () => replyOf('cancel')
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Cancel all' }).click()
+    const cancel = page.getByRole('dialog', { name: 'Cancel orders on Hyperliquid' })
+    hyperliquid.account = { ...hyperliquid.account, frontendOpenOrders: [] }
+    await cancel.getByRole('button', { name: 'Cancel 1 order' }).click()
 
-  await expect(account.getByText('No open orders.')).toBeVisible()
-  await expect(cancel.getByRole('button', { name: 'Done' })).toBeVisible()
-})
+    await expect(account.getByText('No open orders.')).toBeVisible()
+    await expect(cancel.getByRole('button', { name: 'Done' })).toBeVisible()
+  },
+)
 
 // Hyperliquid's recorded meta marks MATIC delisted, so Tape has no market for a position held in it.
 const MATIC_LONG = position('MATIC', '100', '0.5', '50.0', '0.0')
 
-test('close all reports a position it could not send', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG, MATIC_LONG], [])
-  hyperliquid.exchange = () => replyOf('close')
-  await account.getByRole('button', { name: 'Close all 2' }).click()
-  const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
-  await asking.getByRole('button', { name: 'Close 2 positions at market' }).click()
+test(
+  'close all reports a position it could not send',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG, MATIC_LONG], [])
+    hyperliquid.exchange = () => replyOf('close')
+    await account.getByRole('button', { name: 'Close all 2' }).click()
+    const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+    await asking.getByRole('button', { name: 'Close 2 positions at market' }).click()
 
-  const batch = page.getByRole('dialog', { name: 'Closed 1 of 2 on Hyperliquid' })
-  await expect(batch.getByRole('listitem').filter({ hasText: 'MATIC' })).toContainText(
-    'Not sentTape does not list this market',
-  )
-  expect(writes(hyperliquid.sent)).toHaveLength(1)
-})
+    const batch = page.getByRole('dialog', { name: 'Closed 1 of 2 on Hyperliquid' })
+    await expect(batch.getByRole('listitem').filter({ hasText: 'MATIC' })).toContainText(
+      'Not sentTape does not list this market',
+    )
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
+  },
+)
 
-test('close all says so when it could send none', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [MATIC_LONG], [])
-  await account.getByRole('button', { name: 'Close all 1' }).click()
-  const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
-  await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
+test(
+  'close all says so when it could send none',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [MATIC_LONG], [])
+    await account.getByRole('button', { name: 'Close all 1' }).click()
+    const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+    await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
 
-  const batch = page.getByRole('dialog', { name: 'Closed 0 of 1 on Hyperliquid' })
-  await expect(batch.getByRole('listitem').filter({ hasText: 'MATIC' })).toContainText(
-    'Not sentTape does not list this market',
-  )
-  await expect(batch.getByRole('button', { name: 'Done' })).toBeVisible()
-  expect(writes(hyperliquid.sent)).toEqual([])
-})
+    const batch = page.getByRole('dialog', { name: 'Closed 0 of 1 on Hyperliquid' })
+    await expect(batch.getByRole('listitem').filter({ hasText: 'MATIC' })).toContainText(
+      'Not sentTape does not list this market',
+    )
+    await expect(batch.getByRole('button', { name: 'Done' })).toBeVisible()
+    expect(writes(hyperliquid.sent)).toEqual([])
+  },
+)
 
 for (const [scope, asset] of [
   ['in profit', BTC],
   ['in loss', ETH],
 ] as const)
-  test(`close all ${scope} sends only the positions ${scope}`, async ({ page, wallet: _wallet }) => {
-    const { hyperliquid, account } = await holding(
-      page,
-      [position('BTC', '0.01', '80000.0', '810.0', '10.0'), position('ETH', '-0.5', '3000.0', '1505.0', '-5.0')],
-      [],
-    )
-    hyperliquid.exchange = () => replyOf('close')
-    await account.getByRole('button', { name: 'Close all 2' }).click()
-    const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
-    await asking.getByRole('radio', { name: scope === 'in profit' ? 'In profit 1' : 'In loss 1' }).click()
-    await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
-    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-    expect(writes(hyperliquid.sent)[0]?.action.orders?.[0]?.a).toBe(asset)
-  })
-
-test('cancel all on every market cancels the orders of each market', async ({ page, wallet: _wallet }) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING, order('ETH', 44, {})])
-  hyperliquid.exchange = () => replyOf('cancel')
-  await account.getByRole('radio', { name: 'Orders 2' }).click()
-  await account.getByRole('button', { name: 'Cancel all' }).click()
-  const batch = page.getByRole('dialog', { name: 'Cancel orders on Hyperliquid' })
-  await batch.getByRole('radio', { name: 'All markets 2' }).click()
-  await batch.getByRole('button', { name: 'Cancel 2 orders' }).click()
-  await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
-  // Hyperliquid's exchange endpoint cancels by asset index and order id.
-  expect(writes(hyperliquid.sent)[0]?.action).toEqual({
-    type: 'cancel',
-    cancels: [
-      { a: BTC, o: 41 },
-      { a: ETH, o: 44 },
-    ],
-  })
-})
-
-test('the positions table shows mark, return on margin and the legs', async ({ page, wallet: _wallet }) => {
-  const { account } = await holding(page, [position('BTC', '0.01', '80000.0', '810.0', '10.0')], [TAKE_PROFIT])
-  // A mark of 810 / 0.01 = 81,000, and 10 USDC on 40 of margin is 25%.
-  await expect(
-    account.getByRole('row', { name: /^BTC Long 0\.01000 BTC 80,000 81,000 \+10\.00 \+25\.00% — / }),
-  ).toBeVisible()
-  await expect(account.getByRole('button', { name: 'BTC take profit and stop loss 84,000 / —' })).toContainText(
-    '84,000 / —',
+  test(
+    `close all ${scope} sends only the positions ${scope}`,
+    { tag: '@each-network' },
+    async ({ page, network, wallet: _wallet }) => {
+      const { hyperliquid, account } = await holding(
+        page,
+        network,
+        [position('BTC', '0.01', '80000.0', '810.0', '10.0'), position('ETH', '-0.5', '3000.0', '1505.0', '-5.0')],
+        [],
+      )
+      hyperliquid.exchange = () => replyOf('close')
+      await account.getByRole('button', { name: 'Close all 2' }).click()
+      const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+      await asking.getByRole('radio', { name: scope === 'in profit' ? 'In profit 1' : 'In loss 1' }).click()
+      await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
+      await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+      expect(writes(hyperliquid.sent)[0]?.action.orders?.[0]?.a).toBe(asset)
+    },
   )
-})
 
-test('a position with only legs placed with the order points to them in the orders', async ({
-  page,
-  wallet: _wallet,
-}) => {
-  const { account } = await holding(page, [BTC_LONG], [SIZED_TAKE_PROFIT])
-  await expect(account.getByRole('button', { name: 'Add TP/SL to BTC' })).toHaveCount(0)
-  await account.getByRole('button', { name: 'View BTC take profit and stop loss orders' }).click()
-  await expect(account.getByRole('radio', { name: 'Orders 1' })).toBeChecked()
-  await expect(account.getByRole('button', { name: 'Move', exact: true })).toBeVisible()
-})
+test(
+  'cancel all on every market cancels the orders of each market',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING, order('ETH', 44, {})])
+    hyperliquid.exchange = () => replyOf('cancel')
+    await account.getByRole('radio', { name: 'Orders 2' }).click()
+    await account.getByRole('button', { name: 'Cancel all' }).click()
+    const batch = page.getByRole('dialog', { name: 'Cancel orders on Hyperliquid' })
+    await batch.getByRole('radio', { name: 'All markets 2' }).click()
+    await batch.getByRole('button', { name: 'Cancel 2 orders' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    // Hyperliquid's exchange endpoint cancels by asset index and order id.
+    expect(writes(hyperliquid.sent)[0]?.action).toEqual({
+      type: 'cancel',
+      cancels: [
+        { a: BTC, o: 41 },
+        { a: ETH, o: 44 },
+      ],
+    })
+  },
+)
 
-test('a trailing stop row reads its activation and how far it trails', async ({ page, wallet: _wallet }) => {
-  // Recorded on testnet: one trailing 800 USDC from 75,563, and one trailing 10% that waits for 90,000.
-  const { frontendOpenOrders } = JSON.parse(
-    readFileSync(new URL('../packages/trade/src/__fixtures__/trailing.hyperliquid.json', import.meta.url), 'utf8'),
-  ) as { frontendOpenOrders: unknown[] }
-  const { account } = await holding(page, [BTC_LONG], frontendOpenOrders)
-  await account.getByRole('radio', { name: 'Orders 2' }).click()
-  await expect(account.getByRole('row', { name: /Trailing stop market/ })).toHaveText([
-    /Stops at 75,563 · trails 800 USDC/,
-    /Activates 90,000 · trails 10%/,
-  ])
-})
+test(
+  'the positions table shows mark, return on margin and the legs',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { account } = await holding(
+      page,
+      network,
+      [position('BTC', '0.01', '80000.0', '810.0', '10.0')],
+      [TAKE_PROFIT],
+    )
+    // A mark of 810 / 0.01 = 81,000, and 10 USDC on 40 of margin is 25%.
+    await expect(
+      account.getByRole('row', { name: /^BTC Long 0\.01000 BTC 80,000 81,000 \+10\.00 \+25\.00% — / }),
+    ).toBeVisible()
+    await expect(account.getByRole('button', { name: 'BTC take profit and stop loss 84,000 / —' })).toContainText(
+      '84,000 / —',
+    )
+  },
+)
 
+test(
+  'a position with only legs placed with the order points to them in the orders',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { account } = await holding(page, network, [BTC_LONG], [SIZED_TAKE_PROFIT])
+    await expect(account.getByRole('button', { name: 'Add TP/SL to BTC' })).toHaveCount(0)
+    await account.getByRole('button', { name: 'View BTC take profit and stop loss orders' }).click()
+    await expect(account.getByRole('radio', { name: 'Orders 1' })).toBeChecked()
+    await expect(account.getByRole('button', { name: 'Move', exact: true })).toBeVisible()
+  },
+)
+
+test(
+  'a trailing stop row reads its activation and how far it trails',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    // Recorded on testnet: one trailing 800 USDC from 75,563, and one trailing 10% that waits for 90,000.
+    const { frontendOpenOrders } = JSON.parse(
+      readFileSync(new URL('../packages/trade/src/__fixtures__/trailing.hyperliquid.json', import.meta.url), 'utf8'),
+    ) as { frontendOpenOrders: unknown[] }
+    const { account } = await holding(page, network, [BTC_LONG], frontendOpenOrders)
+    await account.getByRole('radio', { name: 'Orders 2' }).click()
+    await expect(account.getByRole('row', { name: /Trailing stop market/ })).toHaveText([
+      /Stops at 75,563 · trails 800 USDC/,
+      /Activates 90,000 · trails 10%/,
+    ])
+  },
+)
+
+const infoUrl = ({ exchangeUrl }: { exchangeUrl: string }) => exchangeUrl.replace(/\/exchange$/, '/info')
 const noAccountAnswer = (route: Route) =>
   (route.request().postDataJSON() as { type: string }).type === 'clearinghouseState'
     ? route.abort('timedout')
     : route.fallback()
 
-test('an account read that fails after a good one keeps the positions marked with their read time', async ({
-  page,
-  wallet: _wallet,
-}) => {
-  const { account } = await holding(page, [BTC_LONG], [RESTING])
-  await page.route('https://api.hyperliquid-testnet.xyz/info', noAccountAnswer)
-  await page.clock.fastForward(10_000)
-  await expect(account.getByRole('alert')).toHaveText('Could not read the account. The venue did not answer. Retry')
-  await expect(account.getByText(/^Read \d{2}:\d{2}:\d{2} UTC · \d+ s old$/)).toBeVisible()
-  const row = account.getByRole('row').filter({ hasText: 'BTC' })
-  await expect(row.getByRole('button', { name: 'Close', exact: true })).toBeEnabled()
-  await expect(row.getByRole('button', { name: 'Add TP/SL to BTC' })).toBeDisabled()
-  await expect(account.getByRole('button', { name: 'Close all 1' })).toBeEnabled()
-  await account.getByRole('radio', { name: 'Orders 1' }).click()
-  await expect(account.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled()
-  await expect(account.getByRole('button', { name: 'Move', exact: true })).toBeDisabled()
-  await expect(account.getByRole('button', { name: 'Cancel all' })).toBeEnabled()
-})
+test(
+  'an account read that fails after a good one keeps the positions marked with their read time',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    await page.route(infoUrl(hyperliquid), noAccountAnswer)
+    await page.clock.fastForward(10_000)
+    await expect(account.getByRole('alert')).toHaveText('Could not read the account. The venue did not answer. Retry')
+    await expect(account.getByText(/^Read \d{2}:\d{2}:\d{2} UTC · \d+ s old$/)).toBeVisible()
+    const row = account.getByRole('row').filter({ hasText: 'BTC' })
+    await expect(row.getByRole('button', { name: 'Close', exact: true })).toBeEnabled()
+    await expect(row.getByRole('button', { name: 'Add TP/SL to BTC' })).toBeDisabled()
+    await expect(account.getByRole('button', { name: 'Close all 1' })).toBeEnabled()
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await expect(account.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled()
+    await expect(account.getByRole('button', { name: 'Move', exact: true })).toBeDisabled()
+    await expect(account.getByRole('button', { name: 'Cancel all' })).toBeEnabled()
+  },
+)
 
-test('a failed read after an empty one does not say there is no account', async ({ page, wallet: _wallet }) => {
-  await fakeHyperliquid(page, 'testnet')
-  await openMarket(page, '/hyperliquid/BTC?interval=1m')
-  await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
-  const account = panel(page, 'Account')
-  await expect(account.getByText('No account on this venue yet. Deposit to start.')).toBeVisible()
-  await page.route('https://api.hyperliquid-testnet.xyz/info', noAccountAnswer)
-  await page.clock.fastForward(10_000)
-  await expect(account.getByRole('alert')).toHaveText('Could not read the account. The venue did not answer. Retry')
-  await expect(account.getByText('No account on this venue yet')).toHaveCount(0)
-})
+test(
+  'a failed read after an empty one does not say there is no account',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const hyperliquid = await fakeHyperliquid(page, network)
+    await openMarket(page, '/hyperliquid/BTC?interval=1m')
+    await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
+    const account = panel(page, 'Account')
+    await expect(account.getByText('No account on this venue yet. Deposit to start.')).toBeVisible()
+    await page.route(infoUrl(hyperliquid), noAccountAnswer)
+    await page.clock.fastForward(10_000)
+    await expect(account.getByRole('alert')).toHaveText('Could not read the account. The venue did not answer. Retry')
+    await expect(account.getByText('No account on this venue yet')).toHaveCount(0)
+  },
+)
 
-test('a position panel does not open by itself when a new position appears in that market', async ({
-  page,
-  wallet: _wallet,
-}) => {
-  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
-  hyperliquid.exchange = () => replyOf('close')
-  await account.getByRole('button', { name: 'Close', exact: true }).click()
-  const close = page.getByRole('dialog', { name: /^BTC Long/ })
-  hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state([]) }
-  await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
-  await expect(account.getByText('No open positions.')).toBeVisible()
+test(
+  'a position panel does not open by itself when a new position appears in that market',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    hyperliquid.exchange = () => replyOf('close')
+    await account.getByRole('button', { name: 'Close', exact: true }).click()
+    const close = page.getByRole('dialog', { name: /^BTC Long/ })
+    hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state([]) }
+    await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
+    await expect(account.getByText('No open positions.')).toBeVisible()
 
-  hyperliquid.account = {
-    ...hyperliquid.account,
-    clearinghouseState: state([position('BTC', '0.02', '81000.0', '1620.0', '0.0')]),
-  }
-  await page.clock.fastForward(10_000)
-  await expect(account.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
-  await expect(page.getByRole('dialog', { name: /^BTC Long/ })).toHaveCount(0)
-})
+    hyperliquid.account = {
+      ...hyperliquid.account,
+      clearinghouseState: state([position('BTC', '0.02', '81000.0', '1620.0', '0.0')]),
+    }
+    await page.clock.fastForward(10_000)
+    await expect(account.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: /^BTC Long/ })).toHaveCount(0)
+  },
+)
