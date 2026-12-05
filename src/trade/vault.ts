@@ -142,3 +142,35 @@ export function updateDeposit(
     parseDeposits(depositsSnapshot(ref)).map((deposit) => (deposit.hash === hash ? { ...deposit, ...patch } : deposit)),
   )
 }
+
+/** A withdrawal the venue took, kept so a reload or another venue still finds its slip. */
+export interface WithdrawalRecord {
+  readonly amount: bigint
+  /** What the wallet signed, which names the withdrawal on the venue. */
+  readonly nonce: number
+  readonly sentAt: number
+  /** USDC base units free to withdraw when it was sent, for the slip's before and after. */
+  readonly before: bigint
+}
+
+const withdrawalRecord = z.object({ amount: units, nonce: z.number().int(), sentAt: z.number(), before: units })
+const withdrawalName = (ref: AccountRef) => `tape:trade:v1:${accountKey(ref)}:withdrawal`
+
+export const withdrawalSnapshot = (ref: AccountRef) => localStorage.getItem(withdrawalName(ref))
+
+export function parseWithdrawal(raw: string | null): WithdrawalRecord | null {
+  if (!raw) return null
+  return withdrawalRecord.safeParse(JSON.parse(raw)).data ?? null
+}
+
+export function storeWithdrawal(ref: AccountRef, record: WithdrawalRecord) {
+  localStorage.setItem(withdrawalName(ref), JSON.stringify(record, bigintsAsText))
+  notify()
+}
+
+/** Only the withdrawal with this nonce, so a newer one sent from another tab stays. */
+export function clearWithdrawal(ref: AccountRef, nonce: number) {
+  if (parseWithdrawal(withdrawalSnapshot(ref))?.nonce !== nonce) return
+  localStorage.removeItem(withdrawalName(ref))
+  notify()
+}

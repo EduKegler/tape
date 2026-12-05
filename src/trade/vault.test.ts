@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDeposits } from './vault'
+import { parseDeposits, parseWithdrawal } from './vault'
 
 const HASH = `0x${'a'.repeat(64)}`
 
@@ -33,5 +33,21 @@ describe('parseDeposits', () => {
         seen: true,
       },
     ])
+  })
+})
+
+describe('parseWithdrawal', () => {
+  it('reads a stored withdrawal back with its amounts as bigints', () => {
+    expect(
+      parseWithdrawal('{"amount":"10000000","nonce":1793593820807,"sentAt":1793593820900,"before":"50000000"}'),
+    ).toEqual({ amount: 10_000_000n, nonce: 1_793_593_820_807, sentAt: 1_793_593_820_900, before: 50_000_000n })
+  })
+
+  it('reads nothing stored as no withdrawal', () => {
+    expect(parseWithdrawal(null)).toBeNull()
+  })
+
+  it('reads a malformed record as no withdrawal', () => {
+    expect(parseWithdrawal('{"amount":"ten","nonce":1}')).toBeNull()
   })
 })

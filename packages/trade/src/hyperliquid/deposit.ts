@@ -88,7 +88,7 @@ const Ledger = z.array(
 )
 
 /** Looks back past the send, since the wallet's clock and Hyperliquid's can disagree. */
-const LEDGER_SLACK_MS = 10 * 60_000
+export const LEDGER_SLACK_MS = 10 * 60_000
 
 async function ledger(fetch: typeof globalThis.fetch, sent: SentDeposit) {
   const body = await send(

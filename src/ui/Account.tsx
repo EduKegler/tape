@@ -17,6 +17,7 @@ import type {
 import { VENUES } from '#/site'
 import { useAccountView, useTradeCommands, useTradeSession } from '#/trade/hooks'
 import type { KeyForget, TradeSession } from '#/trade/hooks'
+import { useStoredWithdrawal } from '#/trade/withdraw'
 import { CancelAllPanel, CloseAllPanel } from './BatchPanel'
 import { DepositButton } from './Deposit'
 import { HistoryLink } from './HistoryLink'
@@ -93,6 +94,7 @@ function AccountBody({
   const specs = useQuery(specsQuery(account.venue))
   const symbol = specs.data?.get(base)?.venueSymbol
   const snapshot = view?.kind === 'live' ? view.snapshot : null
+  const storedWithdrawal = useStoredWithdrawal(account)
   const holding = snapshot?.positions.find((position) => position.symbol === symbol)
   const held = holding ? (leverageOf(holding)?.toString() ?? null) : null
   const busy = (command: Command) => inFlight.some((pending) => JSON.stringify(pending) === JSON.stringify(command))
@@ -184,7 +186,9 @@ function AccountBody({
           )}
           {forget && <ForgetKey forget={forget} venue={venue} />}
           <DepositButton account={account} available={snapshot?.available ?? null} />
-          {snapshot && <WithdrawButton account={account} available={snapshot.available} />}
+          {(snapshot !== null || storedWithdrawal !== null) && (
+            <WithdrawButton account={account} available={snapshot?.available ?? null} />
+          )}
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">

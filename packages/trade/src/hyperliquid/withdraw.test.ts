@@ -35,11 +35,12 @@ function stubWallet() {
   return { wallet, asked }
 }
 
-function context(reply: () => Promise<Response>) {
+function context(reply: (body: { startTime: number }) => Promise<Response>) {
   const sent: { url: string; body: unknown }[] = []
   const fetch = (async (url: string, init?: RequestInit) => {
-    sent.push({ url, body: JSON.parse(init?.body as string) })
-    return reply()
+    const body = JSON.parse(init?.body as string) as { startTime: number }
+    sent.push({ url, body })
+    return reply(body)
   }) as typeof globalThis.fetch
   const ctx: VenueContext = {
     ref: { venue: 'hyperliquid', network: 'mainnet', owner },
@@ -56,6 +57,10 @@ function context(reply: () => Promise<Response>) {
 }
 
 const json = (body: unknown) => () => Promise.resolve(new Response(JSON.stringify(body)))
+
+/** Hyperliquid's info endpoint docs: userNonFundingLedgerUpdates returns the entries from startTime on. */
+const ledgerFrom = (entries: readonly { time: number }[]) => (body: { startTime: number }) =>
+  Promise.resolve(new Response(JSON.stringify(entries.filter((entry) => entry.time >= body.startTime))))
 
 const NOW = 1_793_593_820_807
 
@@ -138,7 +143,23 @@ describe('hyperliquid withdraw', () => {
     expect(sent).toEqual([
       {
         url: 'https://api.hyperliquid.xyz/info',
-        body: { type: 'userNonFundingLedgerUpdates', user: owner, startTime: nonce },
+        body: { type: 'userNonFundingLedgerUpdates', user: owner, startTime: nonce - 600_000 },
+      },
+    ])
+  })
+
+  it('finds a withdrawal the ledger timed before the signed nonce, as when the browser clock runs ahead', async () => {
+    const nonce = booked.delta.nonce / 1000
+    const { ctx, sent } = context(ledgerFrom([{ ...booked, time: nonce - 120_000 }]))
+    await expect(hyperliquidWithdraw.progress(ctx, { amount: 10_000_000n, nonce })).resolves.toEqual({
+      stage: 'finalized',
+      received: 9_000_000n,
+      at: nonce - 120_000,
+    })
+    expect(sent).toEqual([
+      {
+        url: 'https://api.hyperliquid.xyz/info',
+        body: { type: 'userNonFundingLedgerUpdates', user: owner, startTime: nonce - 600_000 },
       },
     ])
   })
