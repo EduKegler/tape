@@ -35,7 +35,7 @@ test('grouping the book rounds every price to the group and writes it into the U
   await expectAccessible(page)
 })
 
-test('clicking the best bid puts its price into the ticket', async ({ page }) => {
+test('clicking the best bid puts its price into the ticket', { tag: '@each-network' }, async ({ page }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const ticket = panel(page, 'Order ticket')
   const price = ticket.getByRole('textbox', { name: 'Price (USDC)' })
