@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { fakeChains } from './chain'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid } from './hyperliquid'
@@ -7,10 +8,8 @@ import { ACCOUNTS } from './wallet'
 const BASE = 8453
 const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913'
 
-test('a CCTP deposit reads the fee Circle expects and its ceiling, never the ceiling as the fee', async ({
-  page,
-  wallet,
-}) => {
+/** The deposit form on the Base CCTP route. Nothing here sends: a mainnet build only reads the form. */
+async function openCctpDeposit(page: Page) {
   const hyperliquid = await fakeHyperliquid(page, 'mainnet')
   const chains = await fakeChains(page, 'mainnet')
   chains.fund(BASE, ACCOUNTS.alice, { native: 10n ** 16n, tokens: { [BASE_USDC]: 800_000_000n } })
@@ -30,7 +29,15 @@ test('a CCTP deposit reads the fee Circle expects and its ceiling, never the cei
   const dialog = page.getByRole('dialog', { name: 'Deposit USDC to Hyperliquid perps' })
   await settled(page)
   await dialog.getByRole('combobox', { name: 'From' }).selectOption({ label: 'Base · 800 USDC' })
-  await dialog.getByRole('textbox', { name: 'Amount' }).fill('500')
+  return { dialog, chains, hyperliquid, amount: dialog.getByRole('textbox', { name: 'Amount' }) }
+}
+
+test('a CCTP deposit reads the fee Circle expects and its ceiling, never the ceiling as the fee', async ({
+  page,
+  wallet,
+}) => {
+  const { dialog, chains, hyperliquid, amount } = await openCctpDeposit(page)
+  await amount.fill('500')
 
   // 1 bps of 500 is 0.05, plus the 0.2 forward. The ceiling pads the 0.05 by a fifth and takes the 0.25 forward.
   await expect(dialog.locator('dt:text-is("Fee") + dd')).toHaveText('About 0.25 USDC, at most 0.31')
@@ -41,5 +48,33 @@ test('a CCTP deposit reads the fee Circle expects and its ceiling, never the cei
   await expectAccessible(page)
   expect(wallet.askedFor('send')).toEqual([])
   expect(hyperliquid.sent).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a CCTP deposit whose fee is a large share says so without blocking', async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openCctpDeposit(page)
+  await amount.fill('1')
+
+  // 1 bps of 1 USDC is 100 units, plus the 200,000 unit forward: 200,100 of 1,000,000 units is 20.01%.
+  await expect(dialog.locator('[data-deposit-issue="high-fee"]').getByRole('status')).toHaveText(
+    'The fee should be about 20.01% of this deposit.',
+  )
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Deposit 1 USDC from Base' })).toBeEnabled()
+  await expectAccessible(page)
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a CCTP deposit the fee can swallow is stopped', async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openCctpDeposit(page)
+  await amount.fill('0.25')
+
+  // 1 bps of 250,000 units is 25, padded by a fifth to 30, plus the 250,000 unit high forward: 250,030 units.
+  await expect(dialog.locator('[data-deposit-issue="fee-exceeds-amount"]').getByRole('alert')).toHaveText(
+    'The fee can reach 0.25003 USDC, which leaves nothing to credit.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Deposit 0.25 USDC from Base' })).toBeDisabled()
+  expect(wallet.askedFor('send')).toEqual([])
   expect(chains.unanswered()).toEqual([])
 })

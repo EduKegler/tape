@@ -11,10 +11,14 @@ const ARBITRUM_SEPOLIA = 421614
 const BRIDGE_USDC = '0x1baAbB04529D43a73232B713C0FE471f7c7334d5'
 const BRIDGE = '0x08cfc1B6b2dCF36A1480b99353A354AA8AC56f89'
 
-async function openDeposit(page: Page) {
+type Chains = Awaited<ReturnType<typeof fakeChains>>
+
+/** `prepare` changes the chains before the form reads them. */
+async function openDeposit(page: Page, prepare: (chains: Chains) => void = () => {}) {
   const hyperliquid = await fakeHyperliquid(page, 'testnet')
   const chains = await fakeChains(page, 'testnet')
   chains.fund(ARBITRUM_SEPOLIA, ACCOUNTS.alice, { native: 10n ** 16n, tokens: { [BRIDGE_USDC]: 50_000_000n } })
+  prepare(chains)
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
   await panel(page, 'Account').getByRole('button', { name: 'Deposit' }).click()
@@ -54,6 +58,60 @@ test('the deposit form stops an amount the bridge keeps or the wallet lacks', as
   ])
   await expect(dialog.getByRole('alert')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeEnabled()
+  await expectAccessible(page)
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a wallet short of gas sees what the deposit needs and nothing is sent', async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openDeposit(page, (fake) =>
+    fake.fund(ARBITRUM_SEPOLIA, ACCOUNTS.alice, { native: 10n ** 13n, tokens: { [BRIDGE_USDC]: 50_000_000n } }),
+  )
+  await amount.fill('10')
+  // 60,000 gas at viem's max fee: a 1 gwei base fee times its 1.2 headroom, plus the 0.1 gwei tip. 10^13 wei is 0.00001 ETH.
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Gas needs about 0.000078 ETH on Arbitrum Sepolia. The wallet has 0.00001 ETH.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeDisabled()
+  await expectAccessible(page)
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a contract address is told to deposit from a regular wallet', async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openDeposit(page, (fake) =>
+    fake.code(ARBITRUM_SEPOLIA, ACCOUNTS.alice, '0x6080'),
+  )
+  await amount.fill('10')
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'This address is a contract on Arbitrum Sepolia. The venue credits the same address, and a contract wallet cannot sign there. Deposit from a regular wallet.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeDisabled()
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('an address delegated under EIP-7702 deposits like a regular wallet', async ({ page, wallet }) => {
+  // EIP-7702 sets the code of a delegating account to 0xef0100 followed by the delegate's address.
+  const { dialog, chains, amount } = await openDeposit(page, (fake) =>
+    fake.code(ARBITRUM_SEPOLIA, ACCOUNTS.alice, `0xef0100${'11'.repeat(20)}`),
+  )
+  await amount.fill('10')
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeEnabled()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a deposit the chain would revert says why and sends nothing', async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openDeposit(page, (fake) =>
+    fake.rejectEstimates('ERC20: transfer amount exceeds balance'),
+  )
+  await amount.fill('10')
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Arbitrum Sepolia would reject this transaction: ERC20: transfer amount exceeds balance. Nothing was sent.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeDisabled()
   await expectAccessible(page)
   expect(wallet.askedFor('send')).toEqual([])
   expect(chains.unanswered()).toEqual([])

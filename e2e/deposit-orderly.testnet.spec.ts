@@ -11,11 +11,15 @@ const ARBITRUM_SEPOLIA = 421614
 const VAULT = '0x0EaC556c0C2321BA25b9DC01e4e3c95aD5CDCd2f'
 const USDC = '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d'
 
-async function openDeposit(page: Page, registered: boolean) {
+type Chains = Awaited<ReturnType<typeof fakeChains>>
+
+/** `prepare` changes the chains before the form reads them. */
+async function openDeposit(page: Page, registered: boolean, prepare: (chains: Chains) => void = () => {}) {
   const orderly = await fakeOrderly(page, 'testnet')
   orderly.registered.value = registered
   const chains = await fakeChains(page, 'testnet')
   chains.fund(ARBITRUM_SEPOLIA, ACCOUNTS.alice, { native: 10n ** 16n, tokens: { [USDC]: 50_000_000n } })
+  prepare(chains)
   await openMarket(page, '/orderly/BTC?interval=1m')
   await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
   await panel(page, 'Account').getByRole('button', { name: 'Deposit', exact: true }).click()
@@ -29,6 +33,22 @@ test('the Orderly deposit waits until Orderly registers the address', async ({ p
   await amount.fill('10')
   await expect(dialog.getByRole('alert')).toHaveText(
     'The venue has no account for this address yet. Enable trading first, which registers it, then deposit.',
+  )
+  await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeDisabled()
+  await expectAccessible(page)
+  expect(wallet.askedFor('send')).toEqual([])
+  expect(chains.unanswered()).toEqual([])
+})
+
+test("a deposit over the Vault's limit says how much room is left", async ({ page, wallet }) => {
+  const { dialog, chains, amount } = await openDeposit(page, true, (fake) => {
+    fake.depositLimit(30_000_000n)
+    fake.fund(ARBITRUM_SEPOLIA, VAULT, { native: 0n, tokens: { [USDC]: 25_000_000n } })
+  })
+  await amount.fill('10')
+  // The Vault holds 25 USDC under a 30 USDC limit, so 5 more fit.
+  await expect(dialog.getByRole('alert')).toHaveText(
+    "The venue's vault on Arbitrum Sepolia takes 5 USDC more right now. Send less, or deposit from another chain.",
   )
   await expect(dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' })).toBeDisabled()
   await expectAccessible(page)
