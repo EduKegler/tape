@@ -30,20 +30,32 @@ jobs:
       - name: the markdown checks of pnpm verify
         if: steps.changes.outputs.kind == 'docs'
         run: pnpm verify --docs
-      - name: the Chromium the component tests run in
+      - name: the Playwright version the lockfile pins
         if: steps.changes.outputs.kind != 'docs'
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - name: Chromium for that version
+        if: steps.changes.outputs.kind != 'docs'
+        id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: the Chromium the component tests run in
+        if: steps.changes.outputs.kind != 'docs' && steps.browsers.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
+      - name: the system libraries Chromium needs
+        if: steps.changes.outputs.kind != 'docs' && steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
       - name: pnpm verify
         if: steps.changes.outputs.kind != 'docs'
         run: pnpm verify
 
-  e2e-shard:
-    name: e2e shard ${{ matrix.shard }}/3
+  e2e-build:
+    name: e2e build
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+    outputs:
+      kind: ${{ steps.changes.outputs.kind }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,14 +70,65 @@ jobs:
         env:
           RANGE: ${{ github.event_name == 'pull_request' && format('origin/{0}...HEAD', github.base_ref) || format('{0}..{1}', github.event.before, github.sha) }}
         run: node scripts/change-kind.ts "$RANGE"
-      - if: steps.changes.outputs.kind != 'docs' && steps.changes.outputs.kind != 'tests'
+      - if: steps.changes.outputs.kind == 'code'
         run: pnpm install --frozen-lockfile
-      - if: steps.changes.outputs.kind != 'docs' && steps.changes.outputs.kind != 'tests'
+      - name: the testnet and mainnet sites the journeys run on
+        if: steps.changes.outputs.kind == 'code'
+        run: node e2e/build.mjs
+      - if: steps.changes.outputs.kind == 'code'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-sites
+          path: |
+            e2e/.cache/testnet/output
+            e2e/.cache/mainnet/output
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  e2e-shard:
+    name: e2e shard ${{ matrix.shard }}/3
+    needs: e2e-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      RUN: ${{ needs.e2e-build.outputs.kind == 'code' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: env.RUN == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: the Playwright version the lockfile pins
+        if: env.RUN == 'true'
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - name: Chromium for that version
+        if: env.RUN == 'true'
+        id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: env.RUN == 'true' && steps.browsers.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
-      - if: steps.changes.outputs.kind != 'docs' && steps.changes.outputs.kind != 'tests'
+      - if: env.RUN == 'true' && steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+      - if: env.RUN == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: e2e-sites
+          path: e2e/.cache
+      - if: env.RUN == 'true'
         env:
           SHARD: ${{ matrix.shard }}/3
-        run: pnpm e2e --shard="$SHARD"
+        run: pnpm exec playwright test --shard="$SHARD"
       - name: traces and screenshots of the failed journeys
         if: failure()
         uses: actions/upload-artifact@v7
