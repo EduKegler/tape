@@ -135,6 +135,7 @@ test('a deposit declined after the approval went through pays the LayerZero fee 
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
   await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
   chains.mine(approval)
+  chains.allowance(10_000_000n)
   wallet.answerSend(approval)
   await page.clock.fastForward(5_000)
   await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
@@ -152,6 +153,33 @@ test('a deposit declined after the approval went through pays the LayerZero fee 
     },
     { to: VAULT, data: expect.stringMatching(/^0x/), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
   ])
+
+  await expect(dialog.locator('dt:text-is("Wallet asks") + dd')).toHaveText('Once, for the deposit')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  expect(wallet.askedFor('send').map((asked) => asked.tx.to)).toEqual([USDC, VAULT, VAULT])
+  wallet.rejectSend()
+  await expect(dialog.getByRole('alert')).toHaveText('You declined in the wallet. Nothing was sent.')
+  expect(chains.unanswered()).toEqual([])
+})
+
+test('a deposit the wallet fails to send after the approval says it was not sent', async ({ page, wallet }) => {
+  const approval = `0x${'a1'.repeat(32)}` as const
+  wallet.holdSends()
+  const { dialog, chains, amount } = await openDeposit(page, true)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
+  chains.mine(approval)
+  wallet.answerSend(approval)
+  await page.clock.fastForward(5_000)
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  wallet.failSend('Internal JSON-RPC error.')
+
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'The deposit was not sent. The approval went through, so the next try asks for the deposit only.Internal JSON-RPC error.',
+  )
+  await expect(dialog.getByRole('region', { name: 'Recent deposits' })).toHaveCount(0)
   expect(chains.unanswered()).toEqual([])
 })
 
