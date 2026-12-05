@@ -170,6 +170,48 @@ describe('hub', () => {
     hub.dispose()
   })
 
+  it("tells the tabs a market's rules could not be read, and clears it once a retry reads them", async () => {
+    let failing = true
+    const { hub, sockets } = setup({
+      fetch: (input, init) =>
+        failing && (typeof init?.body === 'string' ? init.body : '').includes('"type":"meta"')
+          ? Promise.reject(new Error('down'))
+          : recordedFetch(input, init),
+    })
+    const tab = openTab(hub, 'a')
+    tab.want([bookTopic(btc('hyperliquid'))])
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(tab.stats?.readErrors).toEqual([{ market: btc('hyperliquid'), read: 'market' }])
+    expect(tab.frames.has(`book|${btc('hyperliquid')}|1`)).toBe(false)
+
+    failing = false
+    await vi.advanceTimersByTimeAsync(6000)
+    replay(sockets)
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(tab.stats?.readErrors).toEqual([])
+    expect(tab.frames.has(`book|${btc('hyperliquid')}|1`)).toBe(true)
+    hub.dispose()
+  })
+
+  it('tells the tabs a Binance book snapshot could not be read', async () => {
+    const { hub, sockets } = setup({
+      fetch: (input, init) =>
+        (input instanceof Request ? input.url : input.toString()).includes('/api/v3/depth')
+          ? Promise.reject(new Error('down'))
+          : recordedFetch(input, init),
+    })
+    const tab = openTab(hub, 'a')
+    tab.want([bookTopic(btc('binance'))])
+    await vi.advanceTimersByTimeAsync(50)
+    replay(sockets)
+    await vi.advanceTimersByTimeAsync(1500)
+
+    expect(tab.stats?.readErrors).toContainEqual({ market: btc('binance'), read: 'book' })
+    hub.dispose()
+  })
+
   it('marks the venues that do not list a market as unlisted in the venues table', async () => {
     const { hub } = setup()
     const tab = openTab(hub, 'a')

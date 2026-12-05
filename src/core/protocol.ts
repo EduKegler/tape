@@ -1,5 +1,5 @@
 import { isBase, isInterval, isTabId, parseMarketKey } from '@tape/core/ids'
-import type { TabId } from '@tape/core/ids'
+import type { MarketKey, TabId } from '@tape/core/ids'
 import { isRecord } from '@tape/core/json'
 import type { ExceptionEvent } from '#/analytics/exception'
 import type { Frame, Topic } from './topics'
@@ -12,6 +12,11 @@ export type TabToHub =
 
 export type HubMode = 'shared' | 'dedicated'
 
+export interface ReadError {
+  readonly market: MarketKey
+  readonly read: 'market' | 'book'
+}
+
 export interface HubStats {
   readonly mode: HubMode
   readonly tabs: number
@@ -20,6 +25,7 @@ export interface HubStats {
   readonly wantedVenues: number
   readonly messagesPerSecond: number
   readonly framesPerSecond: number
+  readonly readErrors: readonly ReadError[]
 }
 
 export type HubToTab =

@@ -29,6 +29,7 @@ export function panelState({
   now,
   sockets,
   error,
+  readError,
   source,
   staleAfterMs,
 }: {
@@ -37,6 +38,7 @@ export function panelState({
   now: number
   sockets: number | null
   error: string | null
+  readError: string | null
   source: string
   staleAfterMs: number | null
 }): PanelState {
@@ -47,6 +49,7 @@ export function panelState({
         ? 'reconnecting'
         : 'connected'
   if (error) return { data: 'error', connection, text: error }
+  if (liveAt === null && readError) return { data: 'error', connection, text: readError }
   if (liveAt === null)
     return { data: 'empty', connection, text: connection === 'connected' ? 'Loading…' : `Waiting for ${source}` }
   const quiet = staleAfterMs !== null && now - liveAt > staleAfterMs
@@ -75,3 +78,5 @@ export function readState({
 export function hubOffline(stats: Pick<HubStats, 'sockets' | 'wantedVenues'> | null): boolean {
   return stats !== null && stats.wantedVenues > 0 && stats.sockets === 0
 }
+
+export const readErrorText = 'Read failed'

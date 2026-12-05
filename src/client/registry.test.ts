@@ -107,6 +107,7 @@ describe('registry', () => {
       wantedVenues: 6,
       messagesPerSecond: 4,
       framesPerSecond: 5,
+      readErrors: [],
     }
     const event: ExceptionEvent = {
       event: '$exception',

@@ -75,6 +75,21 @@ test('a market opened after its venue dropped shows the last book the hub had, w
   await expect(book.getByText('Waiting for Hyperliquid')).toHaveCount(0)
 })
 
+test("a panel says the hub could not read the market's rules instead of loading forever", async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await send(page, { failRecording: 'hyperliquid.meta.json' })
+  await page.getByRole('navigation', { name: 'Market' }).getByRole('link', { name: 'ETH', exact: true }).click()
+  await expect(page).toHaveURL(/\/hyperliquid\/ETH/)
+  const book = panel(page, 'Order book')
+  await expect(book.getByText('Read failed', { exact: true })).toBeVisible()
+  await expect(book.getByText('Loading…')).toHaveCount(0)
+  await expect(book.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  const header = page.getByRole('banner')
+  await expect(header.getByText('Read failed', { exact: true })).toBeVisible()
+  await expect(header.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expectAccessible(page)
+})
+
 test('a second tab shares the hub and its sockets', async ({ page, context }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const second = await openTab(context, '/hyperliquid/BTC')
