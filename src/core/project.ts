@@ -208,9 +208,10 @@ export function projectCompare(
       ask: rescalePx(ask, market.spec.scale.px, fine),
     }
   })
-  const bids = quotes.flatMap((quote) => (quote.bid === null ? [] : [quote.bid]))
-  const asks = quotes.flatMap((quote) => (quote.ask === null ? [] : [quote.ask]))
-  const mids = quotes
+  const competing = quotes.filter((quote) => quote.market?.status === 'live')
+  const bids = competing.flatMap((quote) => (quote.bid === null ? [] : [quote.bid]))
+  const asks = competing.flatMap((quote) => (quote.ask === null ? [] : [quote.ask]))
+  const mids = competing
     .flatMap((quote) => (quote.bid === null ? [] : [(quote.bid + quote.ask) / 2]))
     .sort((left, right) => left - right)
   const median = mids.length
@@ -234,7 +235,8 @@ export function projectCompare(
       }
     }
     const mid = (bid + ask) / 2
-    const basis = median ? ((mid - median) / median) * 10_000 : 0
+    const basis = median ? ((mid - median) / median) * 10_000 : null
+    const live = market.status === 'live'
     const decimals = tradeDecimals(market.spec, rescalePx(bid, fine, market.spec.scale.px))
     return {
       venue,
@@ -243,10 +245,10 @@ export function projectCompare(
       ask: formatPx(ask, fineScale, decimals),
       mid: formatMid(bid, ask, fineScale),
       spreadBps: spreadBps(bid, ask),
-      basisBps: `${basis >= 0 ? '+' : ''}${basis.toFixed(2)}`,
+      basisBps: basis === null ? '' : `${basis >= 0 ? '+' : ''}${basis.toFixed(2)}`,
       last: last ? formatPx(last.px, market.spec.scale, decimals) : '',
-      bestBid: bids.length > 1 && bid === Math.max(...bids),
-      bestAsk: asks.length > 1 && ask === Math.min(...asks),
+      bestBid: live && bids.length > 1 && bid === Math.max(...bids),
+      bestAsk: live && asks.length > 1 && ask === Math.min(...asks),
     }
   })
   const statuses = quotes.flatMap((quote) => (quote.market ? [quote.market.status] : []))

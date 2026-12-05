@@ -49,6 +49,18 @@ test('the book goes stale when its socket drops and live again after the replay 
   await expect(footer(page).getByText('Sockets 4', { exact: true })).toBeVisible()
 })
 
+test('a venue whose socket dropped keeps its quote in the venues table but loses its best mark', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const venues = panel(page, 'Venues')
+  await expect(venues.getByRole('row', { name: /^Binance/ })).toContainText('Best bid')
+  await send(page, { drop: 'binance' })
+  const binance = venues.getByRole('row', { name: /^Binance/ })
+  await expect(binance).not.toContainText('Best bid')
+  await expect(venues.getByText(/^Best bid/)).toHaveCount(1)
+  await expect(page.locator('[data-lifting]')).toHaveCount(0)
+  await expectAccessible(page)
+})
+
 test('a market opened after its venue dropped shows the last book the hub had, with its age', async ({ page }) => {
   await openMarket(page, '/binance/BTC?interval=1m')
   await expect(panel(page, 'Venues').getByRole('row', { name: /^Hyperliquid .*\d/ })).toBeVisible()
@@ -117,5 +129,6 @@ test('with every socket down the status bar says prices are frozen, in its own h
     ),
   ).toBeVisible()
   expect(await box()).toEqual(live)
+  await expect(page.locator('[data-lifting]')).toHaveCount(0)
   await expectAccessible(page)
 })

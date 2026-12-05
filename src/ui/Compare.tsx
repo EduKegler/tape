@@ -9,9 +9,14 @@ import { Table } from './primitives'
 import type { Column } from './primitives'
 
 const listed = (row: CompareRow) => row.status !== 'unlisted'
+const reconnecting = (row: CompareRow) => listed(row) && row.status !== 'live' && row.bid !== ''
 
-function Quote({ value, best, side }: { value: string; best: boolean; side: 'bid' | 'ask' }) {
-  if (!best) return value || '—'
+function Dim({ row, children }: { row: CompareRow; children: string }) {
+  return reconnecting(row) ? <span className="text-level3">{children}</span> : children
+}
+
+function Quote({ row, value, best, side }: { row: CompareRow; value: string; best: boolean; side: 'bid' | 'ask' }) {
+  if (!best) return <Dim row={row}>{value || '—'}</Dim>
   return (
     <span className={side === 'bid' ? 'text-bid' : 'text-ask'}>
       <span aria-hidden className="mr-1 text-xs">
@@ -29,13 +34,13 @@ const columns: Column<CompareRow>[] = [
     header: 'Bid',
     cell: (row) =>
       listed(row) ? (
-        <Quote value={row.bid} best={row.bestBid} side="bid" />
+        <Quote row={row} value={row.bid} best={row.bestBid} side="bid" />
       ) : (
         <span className="text-level3">Not shown</span>
       ),
   },
-  { header: 'Ask', cell: (row) => listed(row) && <Quote value={row.ask} best={row.bestAsk} side="ask" /> },
-  { header: 'Basis', cell: (row) => listed(row) && (row.basisBps || '—') },
+  { header: 'Ask', cell: (row) => listed(row) && <Quote row={row} value={row.ask} best={row.bestAsk} side="ask" /> },
+  { header: 'Basis', cell: (row) => listed(row) && <Dim row={row}>{row.basisBps || '—'}</Dim> },
 ]
 const NO_ROWS: readonly CompareRow[] = []
 
