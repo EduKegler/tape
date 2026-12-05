@@ -57,6 +57,10 @@ test('a market the venue does not list says Tape does not show it', async ({ pag
   await expect(page.getByRole('heading', { name: 'Tape does not show NOTAMARKET on Hyperliquid' })).toBeVisible()
   await expect(page.getByText('Hyperliquid does not list it, or Tape leaves it out.')).toBeVisible()
   await expect(panel(page, 'Order book')).toHaveCount(0)
+  const footer = page.getByRole('contentinfo')
+  await expect(footer.getByText('Sockets 0', { exact: true })).toBeVisible()
+  await expect(footer.getByText(/Tape has no server in between\.$/)).toBeVisible()
+  await expect(footer.getByText(/^Offline\./)).toHaveCount(0)
   await expectAccessible(page)
 })
 
@@ -147,6 +151,26 @@ test('the search says when the market list fails and tries again when it opens',
   await page.keyboard.press('Escape')
   await search.click()
   await expect(page.getByRole('option', { name: 'BTC', exact: true })).toBeVisible()
+})
+
+const failEthCandles = (route: Route) => {
+  const body = route.request().postData() ?? ''
+  return body.includes('"candleSnapshot"') && body.includes('"coin":"ETH"')
+    ? route.fulfill({ status: 503, body: '', headers: { 'access-control-allow-origin': '*' } })
+    : route.fallback()
+}
+
+test('the chart and the depth drop the old market while the new one has no history', async ({ page }) => {
+  await page.route('**/info', failEthCandles)
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const chart = panel(page, 'Chart')
+  await expect(chart.getByLabel('Latest candle')).toBeVisible()
+  await expect(panel(page, 'Depth').getByText(/from mid$/)).toBeVisible()
+  await page.getByRole('navigation', { name: 'Market' }).getByRole('link', { name: 'ETH', exact: true }).click()
+  await expect(page).toHaveURL(/\/hyperliquid\/ETH$/)
+  await expect(chart.getByText('Could not load history.')).toBeVisible()
+  await expect(chart.getByLabel('Latest candle')).toHaveCount(0)
+  await expect(panel(page, 'Depth').getByText(/from mid$/)).toHaveCount(0)
 })
 
 for (const path of ['/dydx/xyz:TSLA', '/dydx/xyz%3ATSLA'])

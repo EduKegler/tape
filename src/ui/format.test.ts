@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAgo, formatPct, formatSigned } from './format'
+import { formatAgo, formatPct, formatPrice, formatSigned } from './format'
 
 describe('formatPct', () => {
   it('shows a change that rounds to zero with no sign', () => {
@@ -28,5 +28,13 @@ describe('formatAgo', () => {
     expect(formatAgo(now - 3 * 3_600_000, now)).toBe('3 h')
     expect(formatAgo(now - 2 * 86_400_000, now)).toBe('2 d')
     expect(formatAgo(now + 5_000, now)).toBe('0 s')
+  })
+})
+
+describe('formatPrice', () => {
+  it("keeps every decimal the market's price scale allows", () => {
+    expect(formatPrice(0.005035, 6)).toBe('0.005035')
+    expect(formatPrice(0.0050354, 6)).toBe('0.005035')
+    expect(formatPrice(80641.2, 1)).toBe('80,641.2')
   })
 })

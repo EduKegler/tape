@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { panelState, readState } from './panel-state'
+import { hubOffline, panelState, readState } from './panel-state'
 
 const NOW = 1_000_000
 const base = {
@@ -111,5 +111,14 @@ describe('read state', () => {
       connection: 'connected',
       text: 'Reading… · 70 s old',
     })
+  })
+})
+
+describe('hubOffline', () => {
+  it('says offline only when a venue has a stream to open and no socket is open', () => {
+    expect(hubOffline({ sockets: 0, wantedVenues: 0 })).toBe(false)
+    expect(hubOffline({ sockets: 0, wantedVenues: 2 })).toBe(true)
+    expect(hubOffline({ sockets: 3, wantedVenues: 4 })).toBe(false)
+    expect(hubOffline(null)).toBe(false)
   })
 })

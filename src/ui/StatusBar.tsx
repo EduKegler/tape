@@ -2,10 +2,11 @@ import { Link } from '@tanstack/react-router'
 import type { VenueId } from '@tape/core/ids'
 import { useHubStats } from '#/client/hooks'
 import { sendsOrders } from '#/trade/config'
+import { hubOffline } from './panel-state'
 
 export function StatusBar({ venue }: { venue: VenueId }) {
   const stats = useHubStats()
-  const offline = stats?.sockets === 0
+  const offline = hubOffline(stats)
   return (
     <footer
       className={`flex flex-wrap items-center gap-x-5 gap-y-1 bg-surface px-4 py-1.5 text-xs text-level3 lg:h-8 lg:flex-nowrap lg:py-0 lg:whitespace-nowrap ${offline ? 'border-t border-warn' : ''}`}

@@ -3,7 +3,7 @@ import type { Base, TabId } from '@tape/core/ids'
 import { marketKey } from '@tape/core/ids'
 import { recordedFetch, wsFrames } from '@tape/venues/fixtures'
 import { venues } from '@tape/venues/index'
-import type { HubToTab, TabToHub } from '#/core/protocol'
+import type { HubStats, HubToTab, TabToHub } from '#/core/protocol'
 import type { BookFrame, DepthFrame, Frame, Topic } from '#/core/topics'
 import type { ExceptionEvent } from '#/analytics/exception'
 import { createHub } from './hub'
@@ -54,6 +54,7 @@ function openTab(hub: Hub, id: string, visible = true) {
   const frames = new Map<string, Frame>()
   const posted: Frame[] = []
   const exceptions: ExceptionEvent[] = []
+  let stats: HubStats | null = null
   let deliver: (data: unknown) => void = () => {}
   hub.connect({
     post: (message: HubToTab) => {
@@ -63,13 +64,23 @@ function openTab(hub: Hub, id: string, visible = true) {
           posted.push(frame)
         }
       if (message.t === 'exception') exceptions.push(structuredClone(message.event))
+      if (message.t === 'stats') stats = message.stats
     },
     listen: (fn) => (deliver = fn),
     close: () => {},
   })
   const send = (message: TabToHub) => deliver(structuredClone(message))
   send({ t: 'hello', tab: id as TabId, visible })
-  return { frames, posted, exceptions, want: (topics: Topic[]) => send({ t: 'want', topics }), send }
+  return {
+    frames,
+    posted,
+    exceptions,
+    get stats() {
+      return stats
+    },
+    want: (topics: Topic[]) => send({ t: 'want', topics }),
+    send,
+  }
 }
 
 function replay(sockets: FakeSocket[]) {
@@ -173,6 +184,25 @@ describe('hub', () => {
       dydx: true,
       orderly: true,
     })
+    hub.dispose()
+  })
+
+  it('counts no wanted venue on a market no venue lists, though its topics still want streams', async () => {
+    const { hub, sockets } = setup()
+    const tab = openTab(hub, 'a')
+    tab.want([
+      { kind: 'compare', base: 'NOTAMARKET' as Base },
+      { kind: 'trades', market: marketKey('hyperliquid', 'NOTAMARKET' as Base) },
+    ])
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(tab.stats).toMatchObject({ sockets: 0, wantedVenues: 0 })
+    expect(tab.stats?.streams).toBeGreaterThan(0)
+
+    tab.want([{ kind: 'compare', base: 'BTC' as Base }])
+    await vi.advanceTimersByTimeAsync(50)
+    replay(sockets)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(tab.stats?.wantedVenues).toBe(4)
     hub.dispose()
   })
 

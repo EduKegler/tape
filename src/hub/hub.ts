@@ -472,6 +472,7 @@ export function createHub(deps: HubDeps): Hub {
       tabs: tabs.size,
       sockets: VENUE_IDS.filter((id) => venues[id].conn.s === 'open').length,
       streams: streams.size,
+      wantedVenues: VENUE_IDS.filter((id) => desiredFor(id).size > 0).length,
       messagesPerSecond: messages - lastMessages,
       framesPerSecond: framesPosted - lastFrames,
     }
