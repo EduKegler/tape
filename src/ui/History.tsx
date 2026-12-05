@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { isAddress } from 'viem'
@@ -173,6 +173,8 @@ export function History({ search, onSearch }: { search: HistorySearch; onSearch:
   )
 }
 
+const HINT_AFTER_CHARACTERS = 6
+
 function Addresses({
   typed,
   fallback,
@@ -183,8 +185,15 @@ function Addresses({
   onSubmit: (next: { wallet: string; dydx: string }) => void
 }) {
   const [draft, setDraft] = useState(typed)
+  const [blurred, setBlurred] = useState({ wallet: false, dydx: false })
+  const walletHintId = useId()
+  const dydxHintId = useId()
   const walletOk = draft.wallet === '' || WALLET.test(draft.wallet)
   const dydxOk = draft.dydx === '' || DYDX_ADDRESS.test(draft.dydx)
+  const hinted = (field: 'wallet' | 'dydx', ok: boolean) =>
+    !ok && (blurred[field] || draft[field].length >= HINT_AFTER_CHARACTERS)
+  const walletHinted = hinted('wallet', walletOk)
+  const dydxHinted = hinted('dydx', dydxOk)
   return (
     <form
       className="flex flex-col gap-2.5 border-b border-rule p-3"
@@ -199,26 +208,43 @@ function Addresses({
           size="lg"
           value={draft.wallet}
           onChange={(event) => setDraft({ ...draft, wallet: event.target.value.trim() })}
+          onBlur={() => setBlurred({ ...blurred, wallet: true })}
           placeholder={fallback.wallet ?? '0x…'}
           spellCheck={false}
           aria-invalid={!walletOk}
+          aria-describedby={walletHinted ? walletHintId : undefined}
         />
       </label>
+      {walletHinted && <AddressHint id={walletHintId}>0x followed by 40 hex characters.</AddressHint>}
       <label className="flex flex-col gap-2.5 text-xs text-level3">
         dYdX address
         <InlineInput
           size="lg"
           value={draft.dydx}
           onChange={(event) => setDraft({ ...draft, dydx: event.target.value.trim() })}
+          onBlur={() => setBlurred({ ...blurred, dydx: true })}
           placeholder={fallback.dydx ?? 'dydx1…'}
           spellCheck={false}
           aria-invalid={!dydxOk}
+          aria-describedby={dydxHinted ? dydxHintId : undefined}
         />
       </label>
+      {dydxHinted && <AddressHint id={dydxHintId}>dydx1 followed by 38 letters and digits.</AddressHint>}
       <Button look="primary" size="lg" type="submit" disabled={!walletOk || !dydxOk} className="mt-1 font-semibold">
         Read history
       </Button>
     </form>
+  )
+}
+
+function AddressHint({ id, children }: { id: string; children: string }) {
+  return (
+    <span className="flex gap-1.5 text-sm">
+      <ErrorMark />
+      <span id={id} className="min-w-0 text-level1">
+        {children}
+      </span>
+    </span>
   )
 }
 
