@@ -150,7 +150,7 @@ export function Ruler(scene: RulerScene) {
                   x2={placed.at}
                   y1={now ? TRACK - 9 : TRACK + 4}
                   y2={placed.crossed ? LABEL_Y - 11 : textY - 9}
-                  stroke-width={now ? 1.5 : 1}
+                  strokeWidth={now ? 1.5 : 1}
                   className={now ? 'stroke-level1' : placed.kind === 'liq' ? 'stroke-err' : 'stroke-level3'}
                 />
               )}

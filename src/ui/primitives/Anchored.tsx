@@ -54,7 +54,7 @@ export function AnchoredHead({ children }: { children: ReactNode }) {
         className="-mr-1 grid size-5 shrink-0 place-items-center rounded-sm text-level3 hover:bg-level1/8 hover:text-level1"
       >
         <svg aria-hidden viewBox="0 0 10 10" className="size-2.5">
-          <path d="M1 1l8 8M9 1 1 9" stroke="currentColor" stroke-width="1.5" />
+          <path d="M1 1l8 8M9 1 1 9" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       </BasePopover.Close>
     </div>
