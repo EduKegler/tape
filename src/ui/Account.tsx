@@ -34,6 +34,9 @@ import { domainOf } from './ruler-layout'
 import { OrderNote, ReadNote } from './TradeNote'
 import { describeError } from './trade-errors'
 import { ErrorMark } from './ErrorMark'
+import { useNow } from './now'
+import { readState } from './panel-state'
+import { PanelStatus } from './PanelStatus'
 import { formatAgo, formatPct, formatSigned, groupedAmount } from './format'
 import { armedLeg, ordered, shownPrice, shownSize } from './manage'
 import { useChangedKeys } from './wash'
@@ -90,12 +93,19 @@ function AccountBody({
 }) {
   const [tab, setTab] = useState<Tab>('positions')
   const [open, setOpen] = useState<Open>(null)
-  const { view, error, isFetching, retry } = useAccountView(account)
+  const { view, readAt, error, isFetching, retry } = useAccountView(account)
+  const old = error !== null && view !== undefined
+  const clock = useNow(old)
   const { run, last, inFlight } = useTradeCommands(account)
   const specs = useQuery(specsQuery(account.venue))
   const symbol = specs.data?.get(base)?.venueSymbol
   const snapshot = view?.kind === 'live' ? view.snapshot : null
   const storedWithdrawal = useStoredWithdrawal(account)
+  const gone =
+    snapshot !== null
+    && ((open?.kind === 'position' && !snapshot.positions.some((position) => position.symbol === open.symbol))
+      || (open?.kind === 'order' && !snapshot.orders.some((order) => order.ref === open.ref)))
+  if (gone) setOpen(null)
   const holding = snapshot?.positions.find((position) => position.symbol === symbol)
   const held = holding ? (leverageOf(holding)?.toString() ?? null) : null
   const busy = (command: Command) => inFlight.some((pending) => JSON.stringify(pending) === JSON.stringify(command))
@@ -196,11 +206,14 @@ function AccountBody({
         {error && (
           <div className="p-2 text-sm">
             <ReadNote what="the account" error={error} onRetry={retry} busy={isFetching} />
+            {old && readAt !== null && (
+              <PanelStatus state={readState({ readAt, reading: isFetching, failed: true, now: clock })} />
+            )}
           </div>
         )}
         {!view && !error && <NoData>Loading account…</NoData>}
         {view?.kind === 'unknown' && <NoData>Enable trading to read this account.</NoData>}
-        {view?.kind === 'empty' && <NoData>No account on this venue yet. Deposit to start.</NoData>}
+        {view?.kind === 'empty' && !error && <NoData>No account on this venue yet. Deposit to start.</NoData>}
         {snapshot && tab === 'positions' && (
           <Positions
             rows={snapshot.positions}
@@ -208,6 +221,7 @@ function AccountBody({
             price={price}
             size={size}
             caps={caps}
+            old={old}
             unit={(position) => specOf(position.symbol)?.base ?? ''}
             current={open?.kind === 'position' ? open.symbol : null}
             viewOrders={() => {
@@ -253,6 +267,7 @@ function AccountBody({
             quote={(venueSymbol) => specOf(venueSymbol)?.quote}
             size={(order) => size(order.symbol, ordered(order, snapshot.positions))}
             current={open?.kind === 'order' ? open.ref : null}
+            old={old}
             busy={(order) => busy({ kind: 'cancel', order: order.ref })}
             onCancel={(order) => run({ kind: 'cancel', order: order.ref })}
             move={(order) => {
@@ -402,6 +417,7 @@ function Positions({
   price,
   size,
   caps,
+  old,
   unit,
   current,
   viewOrders,
@@ -412,6 +428,7 @@ function Positions({
   price: (symbol: string, value: string) => string
   size: (symbol: string, value: string) => string
   caps: Capabilities | null
+  old: boolean
   unit: (p: Position) => string
   current: string | null
   viewOrders: () => void
@@ -465,7 +482,8 @@ function Positions({
           'tpsl',
           <Button
             look="row"
-            className="-ml-1.5 flex h-6 items-center gap-2 rounded-sm px-1.5 aria-expanded:bg-option-hover"
+            disabled={old}
+            className="-ml-1.5 flex h-6 items-center gap-2 rounded-sm px-1.5 disabled:opacity-40 aria-expanded:bg-option-hover"
           >
             <MiniRuler position={position} tp={tp?.px ?? null} sl={sl?.px ?? null} />
             {tp || sl ? (
@@ -579,6 +597,7 @@ function Orders({
   quote,
   size,
   current,
+  old,
   busy,
   onCancel,
   move,
@@ -588,6 +607,7 @@ function Orders({
   quote: (symbol: string) => string | undefined
   size: (o: OpenOrder) => string
   current: OrderRef | null
+  old: boolean
   busy: (o: OpenOrder) => boolean
   onCancel: (o: OpenOrder) => void
   move: (o: OpenOrder) => Managed
@@ -623,7 +643,7 @@ function Orders({
       cell: (order) => {
         const managed = move(order)
         const moveButton = (
-          <Button look="secondary" size="sm">
+          <Button look="secondary" size="sm" disabled={old}>
             Move
           </Button>
         )

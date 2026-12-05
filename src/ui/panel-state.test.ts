@@ -112,6 +112,14 @@ describe('read state', () => {
       text: 'Reading… · 70 s old',
     })
   })
+
+  it('marks the last good read stale, with its time and age, once a read again fails', () => {
+    expect(readState({ readAt: READ_AT, reading: false, failed: true, now: READ_AT + 25_000 })).toEqual({
+      data: 'stale',
+      connection: 'connected',
+      text: 'Read 14:03:12 UTC · 25 s old',
+    })
+  })
 })
 
 describe('hubOffline', () => {

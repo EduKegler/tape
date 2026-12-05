@@ -57,15 +57,19 @@ export function panelState({
 export function readState({
   readAt,
   reading,
+  failed = false,
   now,
 }: {
   readAt: number | null
   reading: boolean
+  failed?: boolean
   now: number
 }): PanelState {
   if (readAt === null) return { data: 'empty', connection: 'connected', text: reading ? 'Loading…' : null }
   if (reading) return { data: 'stale', connection: 'connected', text: `Reading… · ${ageText(now - readAt)}` }
-  return { data: 'live', connection: 'connected', text: `Read ${new Date(readAt).toISOString().slice(11, 19)} UTC` }
+  const readTime = `Read ${new Date(readAt).toISOString().slice(11, 19)} UTC`
+  if (failed) return { data: 'stale', connection: 'connected', text: `${readTime} · ${ageText(now - readAt)}` }
+  return { data: 'live', connection: 'connected', text: readTime }
 }
 
 export function hubOffline(stats: Pick<HubStats, 'sockets' | 'wantedVenues'> | null): boolean {
