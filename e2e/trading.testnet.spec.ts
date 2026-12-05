@@ -190,15 +190,23 @@ test('a scale order sends one leg per row of the list the ticket shows', async (
   await expect(list).toBeVisible()
   const legs = list.getByRole('listitem')
   await expect(legs).toHaveCount(3)
-  const rows = (await legs.allInnerTexts()).map((row) =>
-    row.split(/\s+/).map((cell) => Number(cell.replaceAll(',', ''))),
-  )
 
   await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
   await expect(ticket.getByRole('status')).toContainText('3 resting')
-  const [action] = orders(hyperliquid.sent).map((body) => body.action)
-  expect(action?.orders?.map((leg) => [Number(leg.p), Number(leg.s)])).toEqual(rows)
-  expect(new Set(action?.orders?.map((leg) => leg.c)).size).toBe(3)
+  // Three buys stepping evenly from 70000 to 72000, the 0.003 total split evenly at skew 1: 0.001 each, summing to the total.
+  const leg = (price: string) => ({
+    a: BTC,
+    b: true,
+    p: price,
+    s: '0.001',
+    r: false,
+    t: { limit: { tif: 'Gtc' } },
+    c: expect.stringMatching(/^0x[0-9a-f]{32}$/),
+  })
+  expect(orders(hyperliquid.sent).map((body) => body.action)).toEqual([
+    { type: 'order', orders: [leg('70000'), leg('71000'), leg('72000')], grouping: 'na' },
+  ])
+  expect(new Set(orders(hyperliquid.sent)[0]?.action.orders?.map((sent) => sent.c)).size).toBe(3)
 })
 
 test('a market buy goes out as an IOC limit at the ask plus the slippage the ticket shows', async ({
@@ -222,6 +230,31 @@ test('a market buy goes out as an IOC limit at the ask plus the slippage the tic
   // Hyperliquid has no market order type: its own UI sends an IOC limit. The ask 80000 plus 1% is 80800.
   expect(orders(hyperliquid.sent).map((body) => body.action.orders)).toEqual([
     [{ a: BTC, b: true, p: '80800', s: '0.002', r: false, t: { limit: { tif: 'Ioc' } }, c: expect.any(String) }],
+  ])
+})
+
+test('a market buy at 0.5% slippage goes out as an IOC limit at the ask plus 0.5%', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  hyperliquid.exchange = () => ({
+    json: {
+      status: 'ok',
+      response: { type: 'order', data: { statuses: [{ filled: { totalSz: '0.002', avgPx: '80000.0', oid: 9 } }] } },
+    },
+  })
+  await page.getByRole('radio', { name: 'Market', exact: true }).click()
+  await ticket
+    .getByRole('radiogroup', { name: 'Max slippage' })
+    .getByRole('radio', { name: '0.5%', exact: true })
+    .click()
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+  await expect(ticket.getByRole('status')).toHaveText('Order filled. Filled 0.002 at 80000.0')
+  // The ask 80000 plus 0.5% is 80400, already on the one dollar tick five significant figures leave at this price.
+  expect(orders(hyperliquid.sent).map((body) => body.action.orders)).toEqual([
+    [{ a: BTC, b: true, p: '80400', s: '0.002', r: false, t: { limit: { tif: 'Ioc' } }, c: expect.any(String) }],
   ])
 })
 
@@ -404,7 +437,7 @@ test('a take profit or stop loss on the wrong side of the touch shows on its fie
   expect(orders(hyperliquid.sent)).toEqual([])
 })
 
-test('an order worth less than the venue minimum shows on the size field while typing', async ({
+test('an order worth less than the venue minimum shows on the size field and is not sent', async ({
   page,
   wallet: _wallet,
 }) => {
@@ -414,9 +447,40 @@ test('an order worth less than the venue minimum shows on the size field while t
   // Hyperliquid refuses an order worth under 10 USDC, as its docs on order value say. 0.0001 at 70000 is 7.
   await size.fill('0.0001')
   await expect(size).toHaveAccessibleDescription(/^Must be worth at least 10\b/)
+  const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
+  await expect(buy).toBeEnabled()
+  await buy.click()
+  await expect(ticket.getByRole('alert')).toContainText('Size: Must be worth at least 10')
+  expect(orders(hyperliquid.sent)).toEqual([])
+  await expect(size).toHaveAttribute('aria-invalid', 'true')
   await size.fill('0.0002')
   await expect(size).toHaveAccessibleDescription('')
   expect(orders(hyperliquid.sent)).toEqual([])
+})
+
+test('a connected ticket with a bad price or size keeps the submit off, says what to fix, and sends nothing', async ({
+  page,
+  wallet,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
+  const price = ticket.getByRole('textbox', { name: 'Price (USDC)' })
+  const size = ticket.getByRole('textbox', { name: 'Size (BTC)' })
+  await price.fill('1.23')
+  await size.fill('0.002')
+  await expect(buy).toBeDisabled()
+  await expect(buy).toHaveAccessibleDescription('Fix price to send.')
+
+  await price.fill('70000')
+  await size.fill('0.000001')
+  await expect(buy).toHaveAccessibleDescription('Fix size to send.')
+
+  await price.fill('1.23')
+  await expect(buy).toHaveAccessibleDescription('Fix price and size to send.')
+  await expect(buy).toBeDisabled()
+  await ticket.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit())
+  expect(orders(hyperliquid.sent)).toEqual([])
+  expect(wallet.askedFor('sign')).toHaveLength(1)
 })
 
 const trailingStops = (sent: readonly ExchangeBody[]) =>
@@ -702,6 +766,12 @@ test('while the venue is asked about a timed out order, the ticket sends nothing
   status.resolve(UNKNOWN_OID)
   await expect(ticket.getByRole('alert')).toContainText('The venue does not show this order.')
   await expect(ticket.getByRole('button', { name: 'Send again: Buy / Long BTC' })).toBeEnabled()
+  hyperliquid.exchange = () => resting(8)
+  await ticket.getByRole('button', { name: 'Send again: Buy / Long BTC' }).click()
+  await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 8')
+  const [first, again] = orders(hyperliquid.sent).map((body) => body.action.orders?.[0])
+  expect(orders(hyperliquid.sent)).toHaveLength(2)
+  expect([again?.p, again?.s, again?.b]).toEqual([first?.p, first?.s, first?.b])
   expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
 })
 
@@ -725,6 +795,13 @@ test('when the venue has a timed out order, resend holds until the trader change
 
   await price.fill('70100')
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC', exact: true })).toBeEnabled()
+  hyperliquid.exchange = () => resting(8)
+  await ticket.getByRole('button', { name: 'Buy / Long BTC', exact: true }).click()
+  await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 8')
+  const [held, edited] = orders(hyperliquid.sent).map((body) => body.action.orders?.[0])
+  expect(orders(hyperliquid.sent)).toHaveLength(2)
+  expect(edited?.p).toBe('70100')
+  expect(edited?.c).not.toBe(held?.c)
   expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
 })
 
@@ -792,14 +869,17 @@ test('a timed out order whose lookup keeps failing keeps holding the resend afte
   expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
 })
 
+const SENT_OFFLINE: Record<string, number> = { chromium: 1, firefox: 0, webkit: 1 }
+
 test('an order clicked offline fails at once and is not sent again when the network returns', async ({
   page,
   context,
+  browserName,
   wallet: _wallet,
   consoleErrors,
 }) => {
   const { hyperliquid, ticket } = await enable(page)
-  // Playwright's routes still answer a context set offline in Chromium, so the fake fails the write as Chromium does offline. Firefox fails it before any route sees it.
+  // Playwright's routes still answer a context set offline in Chromium, so the fake fails the write as Chromium does offline. WebKit's routes answer too, as seen in runs. Firefox fails it before any route sees it.
   hyperliquid.exchange = () => ({ abort: 'internetdisconnected' })
   const price = ticket.getByRole('textbox', { name: 'Price (USDC)' })
   await price.fill('70000')
@@ -811,7 +891,7 @@ test('an order clicked offline fails at once and is not sent again when the netw
   await expect(alert).toContainText('Sent, but no answer came back.')
   await expect(alert).toContainText('Asking the venue for this order…')
   const sentOffline = orders(hyperliquid.sent).length
-  expect(sentOffline).toBeLessThanOrEqual(1)
+  expect(sentOffline).toBe(SENT_OFFLINE[browserName])
 
   await context.setOffline(false)
   await expect(alert).toContainText('The venue does not show this order.')
