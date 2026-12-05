@@ -101,6 +101,14 @@ export function CandleChart({
 
   useEffect(() => {
     const plot = series.current
+    if (!plot || history.data) return
+    plot.candles.setData([])
+    plot.volume.setData([])
+    plot.lastTime = 0
+  }, [history.data])
+
+  useEffect(() => {
+    const plot = series.current
     if (!plot || !history.data) return
     plot.candles.setData(
       history.data.map((bar) => ({
@@ -178,7 +186,7 @@ export function CandleChart({
             onChange={onInterval}
             options={INTERVALS.map((option) => ({ value: option, label: option }))}
           />
-          {latest && decimals !== undefined && <Ohlc bar={latest} decimals={decimals} />}
+          {history.data && latest && decimals !== undefined && <Ohlc bar={latest} decimals={decimals} />}
         </div>
       }
       className="@container"

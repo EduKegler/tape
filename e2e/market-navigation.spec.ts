@@ -149,6 +149,26 @@ test('the search says when the market list fails and tries again when it opens',
   await expect(page.getByRole('option', { name: 'BTC', exact: true })).toBeVisible()
 })
 
+const failEthCandles = (route: Route) => {
+  const body = route.request().postData() ?? ''
+  return body.includes('"candleSnapshot"') && body.includes('"coin":"ETH"')
+    ? route.fulfill({ status: 503, body: '', headers: { 'access-control-allow-origin': '*' } })
+    : route.fallback()
+}
+
+test('the chart and the depth drop the old market while the new one has no history', async ({ page }) => {
+  await page.route('**/info', failEthCandles)
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const chart = panel(page, 'Chart')
+  await expect(chart.getByLabel('Latest candle')).toBeVisible()
+  await expect(panel(page, 'Depth').getByText(/from mid$/)).toBeVisible()
+  await page.getByRole('navigation', { name: 'Market' }).getByRole('link', { name: 'ETH', exact: true }).click()
+  await expect(page).toHaveURL(/\/hyperliquid\/ETH$/)
+  await expect(chart.getByText('Could not load history.')).toBeVisible()
+  await expect(chart.getByLabel('Latest candle')).toHaveCount(0)
+  await expect(panel(page, 'Depth').getByText(/from mid$/)).toHaveCount(0)
+})
+
 for (const path of ['/dydx/xyz:TSLA', '/dydx/xyz%3ATSLA'])
   test(`${path} marks its market and venue as current`, async ({ page }) => {
     await page.goto(path)
