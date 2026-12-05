@@ -1,10 +1,4 @@
-import type { Locator } from '@playwright/test'
-import { expect, expectAccessible, openMarket, panel, test } from './fixtures'
-
-const rowPrices = async (book: Locator) =>
-  [...(await book.ariaSnapshot()).matchAll(/button "(?:Bid|Ask) ([\d,.]+) /g)].map((match) =>
-    Number(match[1]?.replaceAll(',', '')),
-  )
+import { expect, expectAccessible, openMarket, panel, rowPrices, test } from './fixtures'
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })

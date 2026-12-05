@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Route } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
-import { expect, expectAccessible, openMarket, panel, test } from './fixtures'
+import { expect, expectAccessible, openMarket, panel, rowPrices, test } from './fixtures'
 
 const TITLE_SUFFIX: Record<Network, string> = { mainnet: '', testnet: ' testnet' }
 const BINANCE_YELLOW_AT_10_PERCENT_OVER_GRAPHITE = 'rgb(40, 36, 20)'
@@ -133,7 +133,7 @@ test('slash focuses the market search, and types a slash inside a field', async 
   await expect(search).not.toBeFocused()
 })
 
-test('the search lists each dex once when two dexes share a full name',async ({ page }) => {
+test('the search lists each dex once when two dexes share a full name', async ({ page }) => {
   const dexes = JSON.parse(
     readFileSync(new URL('../packages/venues/src/__fixtures__/hyperliquid.perpDexs.json', import.meta.url), 'utf8'),
   ) as ({ fullName: string } | null)[]
@@ -222,4 +222,31 @@ test('the venues table marks the best bid and the best ask in text', async ({ pa
   const venues = panel(page, 'Venues')
   await expect(venues.getByRole('row', { name: /^Binance/ })).toContainText('Best bid')
   await expect(venues.getByRole('row', { name: /^Orderly/ })).toContainText('Best ask')
+})
+
+for (const path of ['/hyperliquid/BTC?interval=7m', '/hyperliquid/BTC?group=-5', '/hyperliquid/BTC?group=abc'])
+  test(`an unknown interval or group in the URL falls back to the defaults: ${path}`, async ({ page }) => {
+    await openMarket(page, path)
+    await expect(panel(page, 'Chart').getByRole('radio', { name: '1m', exact: true })).toBeChecked()
+    await expect(panel(page, 'Order book').getByRole('combobox', { name: 'Group' })).toHaveValue('1')
+  })
+
+const ORDERLY_STEPS = ['0.1', '0.2', '0.5', '1', '2.5', '5']
+const ORDERLY_STEP_NEAREST_50 = '5'
+
+test('a group carried to a venue that does not offer it snaps to the nearest step', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m&group=50')
+  await page
+    .getByRole('navigation', { name: 'Venue' })
+    .getByRole('link', { name: /^Orderly/ })
+    .click()
+  await expect(page).toHaveURL(/\/orderly\/BTC\?/)
+  const book = panel(page, 'Order book')
+  const group = book.getByRole('combobox', { name: 'Group' })
+  await expect(group.getByRole('option')).toHaveText(ORDERLY_STEPS)
+  await expect(group).toHaveValue(ORDERLY_STEP_NEAREST_50)
+  await expect(book.getByText(/^Spread .* bps$/)).toBeVisible()
+  const prices = await rowPrices(book)
+  expect(prices.length).toBeGreaterThan(0)
+  expect(prices.filter((px) => px % Number(ORDERLY_STEP_NEAREST_50) !== 0)).toEqual([])
 })
