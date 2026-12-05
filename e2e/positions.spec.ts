@@ -173,23 +173,6 @@ test(
 )
 
 test(
-  'Escape closes the ruler and gives focus back to its trigger',
-  { tag: '@each-network' },
-  async ({ page, network, wallet: _wallet }) => {
-    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
-    const trigger = account.getByRole('button', { name: 'Add TP/SL to BTC' })
-    await trigger.click()
-    const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
-    await expect(ruler).toBeVisible()
-    await expect(ruler.getByRole('slider', { name: 'Take profit' })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(ruler).toHaveCount(0)
-    await expect(trigger).toBeFocused()
-    expect(writes(hyperliquid.sent)).toEqual([])
-  },
-)
-
-test(
   'a take profit set on the ruler reads back armed in the row and the panel',
   { tag: '@each-network' },
   async ({ page, network, wallet: _wallet }) => {
@@ -446,6 +429,34 @@ test(
     expect(writes(hyperliquid.sent)).toEqual([])
   },
 )
+
+for (const { what, tab, trigger, dialog } of [
+  { what: 'TP/SL', tab: 'Positions 1', trigger: 'Add TP/SL to BTC', dialog: /^BTC Long/ },
+  { what: 'Move', tab: 'Orders 1', trigger: 'Move', dialog: 'Move BTC Buy limit' },
+  { what: 'Close all', tab: 'Positions 1', trigger: 'Close all 1', dialog: 'Close positions on Hyperliquid' },
+  { what: 'Cancel all', tab: 'Orders 1', trigger: 'Cancel all', dialog: 'Cancel orders on Hyperliquid' },
+])
+  test(
+    `Escape and a click outside close ${what}, give the focus back and send nothing`,
+    { tag: '@each-network' },
+    async ({ page, network, wallet: _wallet }) => {
+      const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+      await account.getByRole('radio', { name: tab }).click()
+      const opener = account.getByRole('button', { name: trigger, exact: true })
+      const popover = page.getByRole('dialog', { name: dialog })
+      await opener.click()
+      await expect(popover).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(popover).toHaveCount(0)
+      await expect(opener).toBeFocused()
+
+      await opener.click()
+      await expect(popover).toBeVisible()
+      await panel(page, 'Order book').getByRole('heading', { name: 'Order book' }).click()
+      await expect(popover).toHaveCount(0)
+      expect(writes(hyperliquid.sent)).toEqual([])
+    },
+  )
 
 test(
   'closing half at a limit rests one reduce-only order',
