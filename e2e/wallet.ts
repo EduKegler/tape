@@ -57,6 +57,8 @@ export interface Wallet {
   unanswered: () => readonly string[]
   /** The next connect request is refused with EIP-1193's 4001, as when the trader says no in the popup. */
   rejectNextConnect: () => void
+  /** The next signature request is refused with EIP-1193's 4001, as when the trader says no in the popup. */
+  rejectNextSign: () => void
   holdNextConnect: () => () => void
   /** Holds the nth signature request from now until the returned release is called. */
   holdSign: (nth: number) => () => void
@@ -119,6 +121,7 @@ export async function installWallet(context: BrowserContext, names: readonly str
     signs: 0,
     signHold: null as { readonly at: number; readonly until: Promise<void> } | null,
     unstable: false,
+    rejectSign: false,
   }
   const accounts = () => (state.connected ? [ACCOUNTS[state.selected]] : [])
   const emit = async (events: readonly Emit[]) => {
@@ -191,6 +194,10 @@ export async function installWallet(context: BrowserContext, names: readonly str
         state.signs += 1
         const signNumber = state.signs
         if (state.signHold?.at === signNumber) await state.signHold.until
+        if (state.rejectSign) {
+          state.rejectSign = false
+          return { error: { code: USER_REJECTED, message: 'User rejected the request.' } }
+        }
         state.asked.push({
           kind: 'sign',
           from,
@@ -239,6 +246,9 @@ export async function installWallet(context: BrowserContext, names: readonly str
     unanswered: () => [...state.unanswered],
     rejectNextConnect: () => {
       state.reject = true
+    },
+    rejectNextSign: () => {
+      state.rejectSign = true
     },
     holdNextConnect: () => {
       let release = () => {}
