@@ -210,6 +210,7 @@ function TicketForm({
   const [side, setSide] = useState<Side>('buy')
   const [kind, setKind] = useState<Kind>('limit')
   const [built, setBuilt] = useState<TradeError | null>(null)
+  const reduceOnlyOutsideTrailing = useRef(false)
   const [protect, setProtect] = useState(false)
   const touch = useFrame(
     { kind: 'book', market: spec.key, group },
@@ -329,8 +330,11 @@ function TicketForm({
             label="Order type"
             value={kind}
             onChange={(nextKind) => {
-              if (nextKind === 'trailing' || kind === 'trailing')
-                form.setFieldValue('reduceOnly', nextKind === 'trailing')
+              if (nextKind === 'trailing' && kind !== 'trailing') {
+                reduceOnlyOutsideTrailing.current = form.getFieldValue('reduceOnly')
+                form.setFieldValue('reduceOnly', true)
+              } else if (kind === 'trailing' && nextKind !== 'trailing')
+                form.setFieldValue('reduceOnly', reduceOnlyOutsideTrailing.current)
               setKind(nextKind)
               if (nextKind === 'scale' && form.getFieldValue('tif') === 'ioc') form.setFieldValue('tif', 'gtc')
             }}
