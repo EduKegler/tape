@@ -104,6 +104,12 @@ export const settled = (page: Page) =>
       .every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity),
   )
 
+export function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((settle) => (resolve = settle))
+  return { promise, resolve }
+}
+
 const BLOCKING_IMPACT = new Set(['serious', 'critical'])
 
 export async function expectAccessible(page: Page) {

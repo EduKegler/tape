@@ -13,3 +13,9 @@ export const SLIPPAGE_STEPS = [10, 50, 100, 300] as const
 export const slippageBps = createStore<Bps>(toBps(100))
 
 export const closeSlippageBps = createStore<Bps>(toBps(100))
+
+export const sentDrafts = createStore<Readonly<Record<string, string>>>({})
+
+export function markSent(account: string, draft: string): void {
+  sentDrafts.setState((drafts) => ({ ...drafts, [account]: draft }))
+}

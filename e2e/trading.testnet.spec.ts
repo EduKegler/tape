@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Locator, Page, Route } from '@playwright/test'
-import { connectWallet, expect, expectAccessible, openMarket, panel, test } from './fixtures'
+import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, test } from './fixtures'
 import { ACCEPTED, UNKNOWN_OID, fakeHyperliquid, resting } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
 import { ACCOUNTS } from './wallet'
@@ -42,12 +42,6 @@ async function shownOnTicket(ticket: Locator) {
     size: await ticket.getByRole('textbox', { name: 'Size (BTC)' }).inputValue(),
     tif: TIF[await ticket.getByRole('combobox').locator('option:checked').innerText()],
   }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((settle) => (resolve = settle))
-  return { promise, resolve }
 }
 
 test('enabling Hyperliquid has the wallet approve an agent and sends that approval', async ({ page, wallet }) => {
@@ -567,6 +561,68 @@ test('three clicks in one tick send one order, and the next goes after the answe
   await buy.click()
   await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 8')
   expect(orders(hyperliquid.sent)).toHaveLength(2)
+})
+
+test('an order on its way keeps the ticket sending on another market, and its answer shows back on its own', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  const answer = deferred<Answer>()
+  hyperliquid.exchange = () => answer.promise
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+  await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+
+  const market = page.getByRole('navigation', { name: 'Market' })
+  await market.getByRole('link', { name: 'ETH', exact: true }).click()
+  await expect(page).toHaveURL(/\/hyperliquid\/ETH/)
+  await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+  await ticket.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit())
+  expect(orders(hyperliquid.sent)).toHaveLength(1)
+
+  answer.resolve(resting(7))
+  await expect(ticket.getByRole('button', { name: 'Buy / Long ETH' })).toBeVisible()
+  await expect(ticket.getByRole('status')).toHaveCount(0)
+
+  await market.getByRole('link', { name: 'BTC', exact: true }).click()
+  await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 7')
+  expect(orders(hyperliquid.sent)).toHaveLength(1)
+})
+
+test('a timed out order still shows its unknown outcome after a market switch, and the same order typed again asks to send again', async ({
+  page,
+  wallet: _wallet,
+  consoleErrors,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  const answer = deferred<Answer>()
+  hyperliquid.exchange = () => answer.promise
+  hyperliquid.orderStatus = () => UNKNOWN_OID
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+  await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+
+  const market = page.getByRole('navigation', { name: 'Market' })
+  await market.getByRole('link', { name: 'ETH', exact: true }).click()
+  await expect(page).toHaveURL(/\/hyperliquid\/ETH/)
+  await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeDisabled()
+  answer.resolve({ abort: 'timedout' })
+  await expect(ticket.getByRole('button', { name: 'Buy / Long ETH' })).toBeVisible()
+
+  await market.getByRole('link', { name: 'BTC', exact: true }).click()
+  const alert = ticket.getByRole('alert')
+  await expect(alert).toContainText('Sent, but no answer came back.')
+  await expect(alert).toContainText('The venue does not show this order. Hyperliquid answered unknownOid')
+
+  await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
+  await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
+  await expect(ticket.getByRole('button', { name: 'Send again: Buy / Long BTC' })).toBeEnabled()
+  await expect(ticket.getByRole('button', { name: 'Buy / Long BTC', exact: true })).toHaveCount(0)
+  expect(orders(hyperliquid.sent)).toHaveLength(1)
+  expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
 })
 
 test('a rejected order says so beside the submit button, with the venue words', async ({ page, wallet: _wallet }) => {

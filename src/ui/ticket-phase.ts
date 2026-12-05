@@ -15,8 +15,8 @@ export type LastCommand = {
   readonly lookup: { readonly result: OrderLookup | null; readonly pending: boolean } | null
 }
 
-export function phaseOf(last: LastCommand, sent: string | null, draft: string): Phase {
-  if (last.pending) return 'sending'
+export function phaseOf(last: LastCommand, placing: boolean, sent: string | null, draft: string): Phase {
+  if (placing || last.pending) return 'sending'
   if (last.command?.kind !== 'place' || last.error?.kind !== 'unknown-outcome') return 'idle'
   if (last.lookup?.pending) return 'checking'
   if (sent !== draft) return 'idle'
