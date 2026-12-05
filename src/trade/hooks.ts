@@ -1,9 +1,8 @@
 import { useState, useSyncExternalStore } from 'react'
 import { queryOptions, skipToken, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Mutation, MutationState, QueryClient } from '@tanstack/react-query'
-import { UserRejectedRequestError, isAddress } from 'viem'
+import { isAddress } from 'viem'
 import type { VenueId } from '@tape/core/ids'
-import { isRecord } from '@tape/core/json'
 import { claim, release } from '@tape/trade/in-flight'
 import { TRADING } from '@tape/trade'
 import { TradeFailure, accountKey, sentOrders } from '@tape/trade/types'
@@ -19,17 +18,17 @@ import type {
   StepId,
   StoredKey,
   TradeError,
-  TradeVenueId,
   VenueContext,
 } from '@tape/trade/types'
-import { rejectionMessage, toEip1193, walletSigner } from '@tape/trade/wallet'
+import { toEip1193, walletSigner } from '@tape/trade/wallet'
 import type { MarginState } from '@tape/trade/liquidation'
 import { useWalletConnection } from '#/wallet/connection'
-import { commandResult, commandSent, report, track } from '#/analytics/track'
+import { commandResult, commandSent, track } from '#/analytics/track'
 import { NETWORK } from '#/site'
 import { switchOrAddChain } from '#/wallet/config'
 import { keySlot, subscribeVault } from './vault'
 import { TRADE_CONFIG, sendsOrders } from './config'
+import { guard } from './guard'
 
 export type TradeSession =
   | { readonly status: 'read-only' }
@@ -81,18 +80,6 @@ export function contextFor(ref: AccountRef): VenueContext {
     config: TRADE_CONFIG,
     keys: keySlot(ref, TRADING[ref.venue].secrets),
     fetch: (input, init) => fetch(input, init),
-  }
-}
-
-export async function guard<T>(venue: TradeVenueId, run: () => Promise<T>): Promise<T> {
-  try {
-    return await run()
-  } catch (error) {
-    if (error instanceof TradeFailure) throw error
-    if (isRecord(error) && error.code === UserRejectedRequestError.code)
-      throw new TradeFailure(venue, { kind: 'wallet-rejected' })
-    report(error, 'trade', true)
-    throw new TradeFailure(venue, { kind: 'unexpected', detail: rejectionMessage(error) })
   }
 }
 

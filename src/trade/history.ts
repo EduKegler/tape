@@ -6,7 +6,7 @@ import { TRADING } from '@tape/trade'
 import type { VenueHistory } from '@tape/trade/history'
 import type { TradeFailure, TradeVenueId } from '@tape/trade/types'
 import { NETWORK } from '#/site'
-import { guard } from './hooks'
+import { guard } from './guard'
 import { keySlot, subscribeVault } from './vault'
 
 export const HISTORY_VENUES = keysOf(TRADING)
