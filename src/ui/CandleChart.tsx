@@ -6,7 +6,7 @@ import { INTERVALS, marketKey } from '@tape/core/ids'
 import type { Base, Interval, VenueId } from '@tape/core/ids'
 import { useFrameEffect } from '#/client/hooks'
 import { VENUES } from '#/site'
-import { formatChartTick, formatChartTime } from './format'
+import { formatChartTick, formatChartTime, formatPrice } from './format'
 import { Panel, Segmented } from './Panel'
 import { TopicStatus } from './PanelStatus'
 import { candlesQuery, marketQuery } from './queries'
@@ -210,7 +210,6 @@ export function CandleChart({
 }
 
 function Ohlc({ bar, decimals }: { bar: Bar; decimals: number }) {
-  const format = (price: number) => price.toLocaleString('en-US', { maximumFractionDigits: decimals })
   return (
     <dl aria-label="Latest candle" className="flex gap-3 text-sm">
       {(
@@ -227,7 +226,7 @@ function Ohlc({ bar, decimals }: { bar: Bar; decimals: number }) {
               {mark}
             </abbr>
           </dt>
-          <dd className="num text-level1">{format(price)}</dd>
+          <dd className="num text-level1">{formatPrice(price, decimals)}</dd>
         </div>
       ))}
     </dl>

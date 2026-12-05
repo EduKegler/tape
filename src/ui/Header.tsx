@@ -6,11 +6,11 @@ import type { Base, VenueId } from '@tape/core/ids'
 import { useFrame } from '#/client/hooks'
 import { NETWORK } from '#/site'
 import { WalletButton } from '#/wallet/Wallet'
-import { formatCompact, formatPct } from './format'
+import { formatCompact, formatPct, formatPrice } from './format'
 import { HistoryLink } from './HistoryLink'
 import { MarketSearch } from './MarketSearch'
 import { TopicStatus } from './PanelStatus'
-import { statsQuery } from './queries'
+import { marketQuery, statsQuery } from './queries'
 import { SideMark } from './SideMark'
 import { MARK } from './TapeMark'
 
@@ -61,6 +61,7 @@ function Ticker({ venue, base }: { venue: VenueId; base: Base }) {
   const last = useFrame(topic, (frame) => ({ px: frame?.last ?? '', side: frame?.lastSide ?? null }), shallow)
   const stats = useQuery(statsQuery(venue, base))
   const daily = stats.data
+  const spec = useQuery(marketQuery(venue, base)).data
   return (
     <div className="flex min-w-0 items-baseline gap-3">
       <dl className="flex h-11.5 min-w-0 flex-wrap items-baseline gap-5 overflow-hidden text-sm">
@@ -85,7 +86,9 @@ function Ticker({ venue, base }: { venue: VenueId; base: Base }) {
         />
         <Stat label="Volume" value={daily ? formatCompact(daily.volumeQuote) : '—'} />
         {daily?.fundingRate != null && <Stat label="Funding 1h" value={formatPct(daily.fundingRate * 100, 4)} />}
-        {daily?.indexPrice != null && <Stat label="Index" value={daily.indexPrice.toLocaleString('en-US')} />}
+        {daily?.indexPrice != null && (
+          <Stat label="Index" value={spec ? formatPrice(daily.indexPrice, spec.scale.px) : '—'} />
+        )}
       </dl>
       <div className="shrink-0">
         <TopicStatus

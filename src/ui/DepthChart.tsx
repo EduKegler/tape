@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { splitMarketKey } from '@tape/core/ids'
 import type { Base, MarketKey } from '@tape/core/ids'
 import { useFrameEffect } from '#/client/hooks'
 import type { DepthFrame, DepthSide } from '#/core/topics'
+import { formatPrice } from './format'
 import { Panel } from './Panel'
 import { TopicStatus } from './PanelStatus'
+import { marketQuery } from './queries'
 
 function cssVar(el: Element, name: string): string {
   return getComputedStyle(el).getPropertyValue(name).trim()
@@ -16,7 +20,7 @@ function reachOf(frame: DepthFrame): number | null {
   return Math.min(frame.mid - (frame.bids.px.at(-1) ?? frame.mid), (frame.asks.px.at(-1) ?? frame.mid) - frame.mid)
 }
 
-function draw(canvas: HTMLCanvasElement, frame: DepthFrame, base: Base): void {
+function draw(canvas: HTMLCanvasElement, frame: DepthFrame, base: Base, decimals: number): void {
   const dpr = window.devicePixelRatio || 1
   const { clientWidth: width, clientHeight: height } = canvas
   if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
@@ -77,12 +81,12 @@ function draw(canvas: HTMLCanvasElement, frame: DepthFrame, base: Base): void {
   ctx.font = `11px ${cssVar(canvas, '--font-sans')}`
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
-  ctx.fillText(amount(lo), 6, height - 5)
+  ctx.fillText(formatPrice(lo, decimals), 6, height - 5)
   ctx.fillText(`Bids ${amount(bidTotal)} ${base}`, 6, 14)
   ctx.textAlign = 'center'
-  ctx.fillText(amount(frame.mid), midX, height - 5)
+  ctx.fillText(formatPrice(frame.mid, decimals), midX, height - 5)
   ctx.textAlign = 'right'
-  ctx.fillText(amount(hi), width - 6, height - 5)
+  ctx.fillText(formatPrice(hi, decimals), width - 6, height - 5)
   ctx.fillText(`Asks ${amount(askTotal)} ${base}`, width - 6, 14)
 }
 
@@ -91,20 +95,21 @@ export function DepthChart({ market, base }: { market: MarketKey; base: Base }) 
   const last = useRef<DepthFrame | null>(null)
   const raf = useRef(0)
   const [reach, setReach] = useState<string | null>(null)
+  const decimals = useQuery(marketQuery(splitMarketKey(market).venue, base)).data?.scale.px ?? 2
   useFrameEffect({ kind: 'depth', market }, (frame) => {
     last.current = frame
     const span = reachOf(frame)
-    setReach(span === null ? null : amount(span))
+    setReach(span === null ? null : formatPrice(span, decimals))
     cancelAnimationFrame(raf.current)
-    raf.current = requestAnimationFrame(() => canvas.current && draw(canvas.current, frame, base))
+    raf.current = requestAnimationFrame(() => canvas.current && draw(canvas.current, frame, base, decimals))
   })
   useEffect(() => {
     const el = canvas.current
     if (!el) return
-    const observer = new ResizeObserver(() => last.current && draw(el, last.current, base))
+    const observer = new ResizeObserver(() => last.current && draw(el, last.current, base, decimals))
     observer.observe(el)
     return () => observer.disconnect()
-  }, [base])
+  }, [base, decimals])
   return (
     <Panel
       title="Depth"

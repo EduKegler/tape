@@ -18,6 +18,18 @@ test('the ticker shows the last trade and the perp stats Hyperliquid recorded', 
   await expectAccessible(page)
 })
 
+test('the ticker shows a sub-dollar index with every digit Hyperliquid recorded', async ({ page }) => {
+  await page.goto('/hyperliquid/kPEPE?interval=1m')
+  await expect(page.getByRole('banner').getByRole('term')).toHaveText([
+    'Last price',
+    '24h',
+    'Volume',
+    'Funding 1h',
+    'Index',
+  ])
+  await expect(ticker(page).nth(4)).toHaveText('0.005035')
+})
+
 test('a spot ticker has no funding or index', async ({ page }) => {
   await openMarket(page, '/binance/BTC?interval=1m')
   await expect(page.getByRole('banner').getByRole('term')).toHaveText(['Last price', '24h', 'Volume'])

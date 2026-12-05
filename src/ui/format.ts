@@ -13,6 +13,10 @@ export const groupedAmount = (value: string) => (/^\d+(?:\.\d+)?$/.test(value) ?
 
 export const formatCompact = (value: number) => compact.format(value)
 
+export function formatPrice(value: number, decimals: number): string {
+  return value.toLocaleString('en-US', { maximumFractionDigits: decimals })
+}
+
 const signed = (digits: number) =>
   new Intl.NumberFormat('en-US', {
     minimumFractionDigits: digits,
