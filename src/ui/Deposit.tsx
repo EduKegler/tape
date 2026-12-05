@@ -30,6 +30,7 @@ import { groupedAmount, shortAddress } from './format'
 import { useNow } from './now'
 import { Button, Dialog, Input, Select, TextLink } from './primitives'
 import { TornEdge } from './TornEdge'
+import { afterText } from './deposit-text'
 
 const plain = (units: bigint) => formatUnits(units, USDC_DECIMALS)
 const usdc = (units: bigint) => groupedAmount(plain(units))
@@ -223,14 +224,6 @@ function Deposit({
       </Dialog>
     </>
   )
-}
-
-function afterText({ status }: Followed, venue: DepositVenue): string {
-  if (status.stage === 'credited') return 'This slip is your receipt.'
-  if (status.stage === 'unresolved')
-    return 'Keep this slip. The transaction hash on it is what the venue’s support needs.'
-  if (failed(status)) return 'Nothing was deposited.'
-  return `You can close this and keep trading. The deposit goes on, and its slip waits beside Deposit in Account until ${venue.destination} credits it.`
 }
 
 function useRoute(account: AccountRef, chainId: number | null) {
