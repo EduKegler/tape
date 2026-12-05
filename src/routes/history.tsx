@@ -1,7 +1,8 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { NETWORK } from '#/site'
 import { Brand } from '#/ui/Header'
-import { History, historySearch } from '#/ui/History'
+import { History } from '#/ui/History'
+import { historySearch } from '#/ui/history-search'
 import { WalletButton } from '#/wallet/Wallet'
 
 export const Route = createFileRoute('/history')({

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { z } from 'zod'
 import { isAddress } from 'viem'
 import { selectHistory, summarize, toCsv } from '@tape/trade/history'
 import type { FundingPayment, RealizedFill, Totals } from '@tape/trade/history'
@@ -20,26 +19,8 @@ import { readState } from './panel-state'
 import { PanelStatus } from './PanelStatus'
 import { ReadNote } from './TradeNote'
 import { presets, utcDay } from './history-presets'
-
-const WALLET = /^0x[0-9a-fA-F]{40}$/
-const DYDX_ADDRESS = /^dydx1[0-9a-z]{38}$/
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-
-export const historySearch = z.object({
-  address: z.string().regex(WALLET).optional().catch(undefined),
-  dydx: z.string().regex(DYDX_ADDRESS).optional().catch(undefined),
-  venue: z
-    .enum(['all', ...HISTORY_VENUES])
-    .default('all')
-    .catch('all'),
-  market: z.string().min(1).optional().catch(undefined),
-  from: z.string().regex(DAY).optional().catch(undefined),
-  to: z.string().regex(DAY).optional().catch(undefined),
-  kind: z.enum(['all', 'fills', 'funding']).default('all').catch('all'),
-  totals: z.enum(['venue', 'month']).default('venue').catch('venue'),
-})
-
-export type HistorySearch = z.infer<typeof historySearch>
+import { DYDX_ADDRESS, WALLET } from './history-search'
+import type { HistorySearch } from './history-search'
 
 type Row =
   | { readonly kind: 'fill'; readonly time: number; readonly fill: RealizedFill }
@@ -346,8 +327,16 @@ function Filters({
             </Button>
           ))}
         </div>
-        <DateField label="From" value={search.from} onChange={(from) => set({ from })} />
-        <DateField label="To" value={search.to} onChange={(to) => set({ to })} />
+        <DateField
+          label="From"
+          value={search.from}
+          onChange={(from) => set({ from, to: from && search.to && from > search.to ? undefined : search.to })}
+        />
+        <DateField
+          label="To"
+          value={search.to}
+          onChange={(to) => set({ to, from: to && search.from && search.from > to ? undefined : search.from })}
+        />
       </div>
     </div>
   )

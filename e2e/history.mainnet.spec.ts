@@ -168,3 +168,11 @@ test('a read again that fails leaves that venue out of the totals instead of sho
   await expect(totals(page).getByText('Could not read Hyperliquid. These totals leave it out.')).toBeVisible()
   await expect(totals(page).getByRole('row', { name: /^Hyperliquid / })).toHaveCount(0)
 })
+
+const rowCount = (page: Page) => rows(page).getByRole('table', { name: 'Fills and funding' })
+
+test('a day that does not exist in the link is dropped, and the rows show every day', async ({ page }) => {
+  await openHistory(page, { period: '&venue=dydx&from=2026-02-30' })
+  await expect(rowCount(page)).toHaveAttribute('aria-rowcount', '137')
+  await expect(rows(page).getByRole('textbox', { name: 'From' })).toHaveValue('')
+})
