@@ -113,7 +113,27 @@ test('the header search filters markets as you type and opens one by keyboard', 
   await expect(page).toHaveURL(/\/hyperliquid\/ETHFI\?interval=5m$/)
 })
 
-test('the search lists each dex once when two dexes share a full name', async ({ page }) => {
+test('slash focuses the market search, and types a slash inside a field', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const search = page.getByRole('combobox', { name: 'Search markets' })
+  await panel(page, 'Chart').click()
+  await page.keyboard.press('/')
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('')
+
+  const price = panel(page, 'Order ticket').getByRole('textbox', { name: 'Price (USDC)' })
+  await price.focus()
+  await page.keyboard.press('/')
+  await expect(price).toBeFocused()
+  await expect(search).not.toBeFocused()
+
+  const group = panel(page, 'Order book').getByRole('combobox', { name: 'Group' })
+  await group.focus()
+  await page.keyboard.press('/')
+  await expect(search).not.toBeFocused()
+})
+
+test('the search lists each dex once when two dexes share a full name',async ({ page }) => {
   const dexes = JSON.parse(
     readFileSync(new URL('../packages/venues/src/__fixtures__/hyperliquid.perpDexs.json', import.meta.url), 'utf8'),
   ) as ({ fullName: string } | null)[]
