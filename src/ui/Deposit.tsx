@@ -11,7 +11,6 @@ import { useWalletConnection } from '#/wallet/connection'
 import {
   depositRoutes,
   markSeen,
-  sendFailure,
   sentHash,
   useDepositQuote,
   useDepositStatuses,
@@ -20,6 +19,7 @@ import {
   useSendDeposit,
 } from '#/trade/deposit'
 import type { SendStep } from '#/trade/deposit'
+import { sendFailure } from '#/trade/deposit-failure'
 import { byUrgency, creditDueIn, ended, failed, waits } from '#/trade/deposit-trail'
 import type { Followed } from '#/trade/deposit-trail'
 import type { DepositRecord } from '#/trade/vault'

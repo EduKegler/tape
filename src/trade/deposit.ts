@@ -2,17 +2,15 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBalance, useBytecode, useEstimateFeesPerGas, useReadContract, useReadContracts } from 'wagmi'
 import { estimateGas, getPublicClient, waitForTransactionReceipt } from 'wagmi/actions'
-import { BaseError, ExecutionRevertedError, UserRejectedRequestError, erc20Abi, isHex, numberToHex } from 'viem'
+import { BaseError, ExecutionRevertedError, erc20Abi, isHex, numberToHex } from 'viem'
 import type { Address, Chain, Client, Hex, Transport } from 'viem'
 import { estimateL1Fee } from 'viem/op-stack'
-import { isRecord } from '@tape/core/json'
 import { DEPOSITS, TRADING } from '@tape/trade'
 import { blocksDeposit, depositIssues } from '@tape/trade/deposit'
 import { claim, release } from '@tape/trade/in-flight'
 import type { DepositCall, DepositIssue, DepositProgress, DepositRoute, DepositTerms } from '@tape/trade/deposit'
-import { TradeFailure } from '@tape/trade/types'
 import type { AccountRef } from '@tape/trade/types'
-import { rejectionMessage, toEip1193 } from '@tape/trade/wallet'
+import { toEip1193 } from '@tape/trade/wallet'
 import type { Eip1193 } from '@tape/trade/wallet'
 import { useWalletConnection } from '#/wallet/connection'
 import { track } from '#/analytics/track'
@@ -23,6 +21,7 @@ import { addDeposit, depositsSnapshot, keySlot, parseDeposits, subscribeVault, u
 import type { DepositRecord } from './vault'
 import { depositStatus, followed } from './deposit-trail'
 import type { Followed } from './deposit-trail'
+import { FailedAfterApproval, sendFailure } from './deposit-failure'
 
 const watchEnded = (progress: DepositProgress | undefined) => progress?.stage === 'unresolved'
 
@@ -158,25 +157,11 @@ export function useDepositQuote(ref: AccountRef, route: DepositRoute, amount: bi
   }
 }
 
-export type SendFailure = (
-  { readonly kind: 'wallet-rejected' } | { readonly kind: 'failed'; readonly detail: string }
-) & { readonly approved: boolean }
-
-class FailedAfterApproval extends Error {}
-
 async function onChain(provider: Eip1193, chainId: number) {
   const current = () => provider.request({ method: 'eth_chainId' }).then(Number)
   if ((await current()) === chainId) return
   await switchOrAddChain(chainId)
   if ((await current()) !== chainId) throw new Error(`The wallet did not switch to chain ${chainId}`)
-}
-
-export function sendFailure(error: unknown): SendFailure {
-  const approved = error instanceof FailedAfterApproval
-  const cause = approved ? error.cause : error
-  if (isRecord(cause) && cause.code === UserRejectedRequestError.code) return { kind: 'wallet-rejected', approved }
-  if (cause instanceof TradeFailure) return { kind: 'failed', detail: cause.message, approved }
-  return { kind: 'failed', detail: rejectionMessage(cause).split('\n')[0]!, approved }
 }
 
 interface DepositRequest {
