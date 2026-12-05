@@ -436,10 +436,17 @@ describe('hyperliquid order outcomes', () => {
 describe('hyperliquid cancels', () => {
   const cancel: Command = { kind: 'cancel', order: '3:42' as OrderRef }
   // The cancel action shape is from the exchange endpoint docs.
-  it('cancels an order Hyperliquid already canceled or filled without an error, but not one it refuses', async () => {
-    for (const name of ['cancel', 'cancelCanceled', 'cancelFilled']) {
+  it('says an order Hyperliquid already canceled or filled had nothing to cancel, but fails one it refuses', async () => {
+    // Hyperliquid answers both recorded cases with "Order was never placed, already canceled, or filled", so the
+    // note cannot say which of the two happened.
+    const expected = {
+      cancel: { kind: 'done', detail: 'Canceled 1' },
+      cancelCanceled: { kind: 'done', detail: 'Nothing to cancel. It already filled or was canceled. Check Fills.' },
+      cancelFilled: { kind: 'done', detail: 'Nothing to cancel. It already filled or was canceled. Check Fills.' },
+    }
+    for (const [name, outcome] of Object.entries(expected)) {
       const { ctx, posts } = venue(replied(name))
-      expect(await hyperliquid.execute(ctx, cancel)).toEqual({ kind: 'done', detail: 'Canceled 1' })
+      expect(await hyperliquid.execute(ctx, cancel)).toEqual(outcome)
       expect(posts()[0]?.body.action).toEqual({ type: 'cancel', cancels: [{ a: 3, o: 42 }] })
     }
     const { ctx } = venue(() => statuses([{ error: 'Cancel refused for a reason Tape does not know' }]))

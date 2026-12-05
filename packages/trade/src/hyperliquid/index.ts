@@ -6,7 +6,7 @@ import type { Network } from '@tape/core/ids'
 import { isRecord } from '@tape/core/json'
 import { checkExits, checkPrice, checkSize, midPrice, takeProfitField, worstPrice } from '../intent'
 import { lookupSummary, scaleOutcome } from '../scale-order'
-import { canceled, onMarket } from '../cancel-all'
+import { alreadyGone, canceled, onMarket } from '../cancel-all'
 import { closeEach } from '../close-all'
 import { EXIT_NAMES, capitalized, exitDetail, notePrice } from '../protect'
 import { maintenanceMargin } from '../liquidation'
@@ -454,12 +454,14 @@ async function protect(ctx: VenueContext, intent: ProtectIntent): Promise<Comman
   return { kind: 'done', detail: exitDetail(notes) }
 }
 
-async function cancel(ctx: VenueContext, refs: readonly OrderRef[]): Promise<void> {
+async function cancel(ctx: VenueContext, refs: readonly OrderRef[]): Promise<{ readonly gone: number }> {
   const reply = await exchange(ctx, cancelAction(refs.map(refParts)))
-  const errors = (reply.response.data?.statuses ?? []).flatMap((status) =>
-    typeof status === 'object' && status.error && !GONE.test(status.error) ? [status.error] : [],
+  const refusals = (reply.response.data?.statuses ?? []).flatMap((status) =>
+    typeof status === 'object' && status.error ? [status.error] : [],
   )
+  const errors = refusals.filter((error) => !GONE.test(error))
   if (errors.length > 0) fail(classifyText(errors.join('; ')))
+  return { gone: refusals.length - errors.length }
 }
 
 async function execute(ctx: VenueContext, command: Command): Promise<CommandOutcome> {
@@ -472,9 +474,10 @@ async function execute(ctx: VenueContext, command: Command): Promise<CommandOutc
       return modify(ctx, command.order, command.intent)
     case 'protect':
       return protect(ctx, command.intent)
-    case 'cancel':
-      await cancel(ctx, [command.order])
-      return { kind: 'done', detail: 'Canceled 1' }
+    case 'cancel': {
+      const { gone } = await cancel(ctx, [command.order])
+      return gone > 0 ? alreadyGone : { kind: 'done', detail: 'Canceled 1' }
+    }
     case 'cancel-all': {
       const orders = onMarket(await openOrders(ctx), command.symbol).filter((order) => order.cancelable)
       if (orders.length > 0)

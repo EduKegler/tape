@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { decimalsOf, parsePx, parseQty, wireDecimal } from '@tape/core/fixed'
 import type { Px, Qty, Scale } from '@tape/core/fixed'
 import type { Network } from '@tape/core/ids'
-import { canceled, onMarket } from '../cancel-all'
+import { alreadyGone, canceled, onMarket } from '../cancel-all'
 import { closeEach } from '../close-all'
 import { EXIT_NAMES, capitalized, exitDetail, notePrice } from '../protect'
 import { checkPrice, checkSize, midPrice, worstPrice } from '../intent'
@@ -475,7 +475,12 @@ const exitOf = (order: IndexerOrder): OrderExit | null => {
 
 const refOf = (order: IndexerOrder) => orderRef(order.ticker, order.clientId, order.orderFlags, order.clobPairId)
 
-async function cancel(ctx: VenueContext, ref: OrderRef): Promise<void> {
+/** x/clob/types/errors.go of dydxprotocol/v4-chain: a cancel for the order is already pending (9, 32). */
+const CANCEL_PENDING = /cancel(?:lation)? .*already exists/i
+/** x/clob/types/errors.go of dydxprotocol/v4-chain: the order is no longer on the chain (3006, 3010). */
+const ORDER_GONE = /order.*(?:does not exist|not found)|already (?:filled|canceled|cancelled|removed)/i
+
+async function cancel(ctx: VenueContext, ref: OrderRef): Promise<'sent' | 'gone'> {
   const [, clientId, flags, clobPairId] = ref.split(':')
   const wallet = await walletOf(mnemonicOf(ctx))
   const { SubaccountInfo, SHORT_BLOCK_FORWARD } = await sdk()
@@ -495,15 +500,12 @@ async function cancel(ctx: VenueContext, ref: OrderRef): Promise<void> {
   try {
     const network = ctx.ref.network
     await (isShort ? broadcast(network, run) : sequenced(wallet.address ?? '', () => broadcast(network, run)))
+    return 'sent'
   } catch (error) {
-    if (!(
-      error instanceof TradeFailure
-      && 'detail' in error.error
-      && /order.*(?:does not exist|not found)|already (?:filled|canceled|cancelled|removed)|cancel(?:lation)? .*already exists/i.test(
-        error.error.detail,
-      )
-    ))
-      throw error
+    if (!(error instanceof TradeFailure && 'detail' in error.error)) throw error
+    if (CANCEL_PENDING.test(error.error.detail)) return 'sent'
+    if (ORDER_GONE.test(error.error.detail)) return 'gone'
+    throw error
   }
 }
 
@@ -568,8 +570,7 @@ async function execute(ctx: VenueContext, command: Command): Promise<CommandOutc
     case 'protect':
       return protect(ctx, command.intent)
     case 'cancel':
-      await cancel(ctx, command.order)
-      return { kind: 'done', detail: 'Cancel broadcast' }
+      return (await cancel(ctx, command.order)) === 'gone' ? alreadyGone : { kind: 'done', detail: 'Cancel broadcast' }
     case 'cancel-all': {
       const address = addressOf(ctx) ?? fail({ kind: 'needs-setup', detail: 'Unlock the dYdX key in this tab first' })
       const orders = onMarket(await openOrders(ctx, address), command.symbol)

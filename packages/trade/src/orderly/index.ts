@@ -6,7 +6,7 @@ import type { Px, Scale } from '@tape/core/fixed'
 import type { MarketSpec } from '@tape/core/market'
 import type { Network } from '@tape/core/ids'
 import { isRecord } from '@tape/core/json'
-import { canceled, onMarket } from '../cancel-all'
+import { alreadyGone, canceled, onMarket } from '../cancel-all'
 import { closeEach } from '../close-all'
 import { EXIT_NAMES, capitalized, exitDetail, notePrice } from '../protect'
 import { checkPrice, checkSize, midPrice, worstPrice } from '../intent'
@@ -298,10 +298,11 @@ async function placeScale(
   const rows = data.rows ?? []
   if (rows.length === 0)
     fail({ kind: 'unknown-outcome', detail: `No order rows in the reply: ${JSON.stringify(data)}` })
-  // Orderly writes "none" in error_message on a placed row, so a row stands by its order_id.
+  // Orderly writes "none" in error_message on a placed row, so a row stands by its order_id. The row says nothing of
+  // whether the order rests on the book.
   return scaleOutcome(
     rows.map((row) => (row.order_id == null ? (row.error_message ?? 'Refused without a reason') : undefined)),
-    'resting',
+    'accepted',
     (error) => fail(classifyMessage(error)),
   )
 }
@@ -341,11 +342,8 @@ async function place(ctx: VenueContext, intent: OrderIntent): Promise<CommandOut
     reduceOnly: intent.reduceOnly,
   })
   const data = await signed(ctx, 'POST', '/v1/order', z.object({ order_id: z.string() }), body)
-  return {
-    kind: 'placed',
-    status: type === 'IOC' ? 'accepted' : 'resting',
-    detail: `Order ${data.order_id}`,
-  }
+  // Orderly's POST /v1/order reply carries the order id, not whether the order rests on the book.
+  return { kind: 'placed', status: 'accepted', detail: `Order ${data.order_id}` }
 }
 
 async function modify(ctx: VenueContext, ref: OrderRef, intent: OrderIntent): Promise<CommandOutcome> {
@@ -373,16 +371,18 @@ async function modify(ctx: VenueContext, ref: OrderRef, intent: OrderIntent): Pr
   return { kind: 'placed', status: 'accepted', detail: `Edit of order ${orderId}: ${data.status}` }
 }
 
-async function ignoringGone(work: Promise<unknown>): Promise<void> {
+async function ignoringGone(work: Promise<unknown>): Promise<boolean> {
   try {
     await work
+    return false
   } catch (error) {
     if (!(error instanceof TradeFailure && error.error === notFound)) throw error
+    return true
   }
 }
 
 /** A leg of a TP/SL root is turned off rather than canceled, as Orderly's SDK does, so the other leg stays. */
-async function cancel(ctx: VenueContext, ref: OrderRef): Promise<void> {
+async function cancel(ctx: VenueContext, ref: OrderRef): Promise<boolean> {
   const [symbol, id, root] = ref.split(':')
   if (root === undefined)
     return ignoringGone(signed(ctx, 'DELETE', cancelPath(symbol!, Number(id)), SOME_DATA, '', classifyOrder))
@@ -516,8 +516,7 @@ async function execute(ctx: VenueContext, command: Command): Promise<CommandOutc
     case 'protect':
       return protect(ctx, command.intent)
     case 'cancel':
-      await cancel(ctx, command.order)
-      return { kind: 'done', detail: 'Canceled' }
+      return (await cancel(ctx, command.order)) ? alreadyGone : { kind: 'done', detail: 'Canceled' }
     case 'cancel-all': {
       const [listed, algo] = await Promise.all([
         signed(ctx, 'GET', '/v1/orders?status=INCOMPLETE', Orders),

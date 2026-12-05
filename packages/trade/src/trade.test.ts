@@ -964,7 +964,7 @@ describe('orderly module', () => {
     if (!built.ok || built.intent.order.kind !== 'scale') throw new Error('intent')
     expect(await TRADING.orderly.execute(ctx, { kind: 'place', intent: built.intent })).toEqual({
       kind: 'placed',
-      status: 'resting',
+      status: 'accepted',
       detail: '1 of 2 orders placed. Order 2 not placed: Price out of range',
     })
     const [first, second] = built.intent.order.legs
@@ -1002,7 +1002,7 @@ describe('orderly module', () => {
     }
   })
 
-  it('cancels an order Orderly no longer has or already filled, by its code, but not past a key it refuses', async () => {
+  it('says an order Orderly no longer has had nothing to cancel, by its code, but not past a key it refuses', async () => {
     const cancel = (status: number, reply: unknown) =>
       TRADING.orderly.execute(
         {
@@ -1017,13 +1017,14 @@ describe('orderly module', () => {
       kind: 'done',
       detail: 'Canceled',
     })
-    // Orderly's error codes page documents -1006 for cancelling a CANCELLED order and -1002 for a bad key, not
-    // the messages that come with them.
+    // Orderly's error codes page documents -1006 for cancelling a CANCELLED or FILLED order and -1002 for a bad key,
+    // not the messages that come with them, so the note cannot say which of the two happened.
+    const gone = { kind: 'done', detail: 'Nothing to cancel. It already filled or was canceled. Check Fills.' }
     expect(await cancel(400, { success: false, code: -1006, message: 'The data is not found on the server.' })).toEqual(
-      { kind: 'done', detail: 'Canceled' },
+      gone,
     )
     const filled = orderlyReply('cancel-filled')
-    expect(await cancel(filled.status, filled.body)).toEqual({ kind: 'done', detail: 'Canceled' })
+    expect(await cancel(filled.status, filled.body)).toEqual(gone)
     const error = await cancel(401, { success: false, code: -1002, message: 'Orderly key not found' }).catch(
       (thrown: unknown) => thrown,
     )
