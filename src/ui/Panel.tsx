@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
-import { Button } from './primitives'
+import { RadioGroup } from './primitives'
 
 const rowsIn = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>('[data-row]:not([aria-hidden="true"])')]
 
@@ -107,24 +107,15 @@ export function Segmented<T extends string>({
   pills?: boolean | 'small'
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
+    <RadioGroup
+      label={label}
+      value={value}
+      options={options}
+      onChange={onChange}
+      look={tabs ? 'tab' : pills === 'small' ? 'chip' : pills ? 'pill' : 'toggle'}
       className={
         tabs ? `flex items-stretch self-stretch ${TAB_GAP[tabs]}` : pills ? PILL_GROUP : 'flex items-center gap-3'
       }
-    >
-      {options.map((option) => (
-        <Button
-          key={option.value}
-          look={tabs ? 'tab' : pills === 'small' ? 'chip' : pills ? 'pill' : 'toggle'}
-          role="radio"
-          aria-checked={option.value === value}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </Button>
-      ))}
-    </div>
+    />
   )
 }

@@ -44,3 +44,16 @@ test('Tab walks the header, the venue strip, the ticket, the account, the market
   ])
   expect(stops.indexOf('Order ticket') + 1).toBeLessThanOrEqual(15)
 })
+
+test('the arrows move between the account tabs', async ({ page, wallet: _wallet }) => {
+  await fakeHyperliquid(page, 'testnet')
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
+  await expect(panel(page, 'Account').getByRole('button', { name: 'Deposit', exact: true })).toBeVisible()
+  const tabs = panel(page, 'Account').getByRole('radiogroup', { name: 'Account view' })
+  const orders = tabs.getByRole('radio', { name: /^Orders/ })
+  await tabs.getByRole('radio', { name: /^Positions/ }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(orders).toBeChecked()
+  await expect(orders).toBeFocused()
+})

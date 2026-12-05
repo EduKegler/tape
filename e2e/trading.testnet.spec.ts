@@ -433,6 +433,7 @@ for (const width of [1440, 375])
       return [...section.querySelectorAll('*')]
         .filter((element) => {
           const box = element.getBoundingClientRect()
+          if (getComputedStyle(element).position === 'fixed') return false
           return box.width > 0 && (box.right > edge.right + 0.5 || box.left < edge.left - 0.5)
         })
         .map((element) => element.getAttribute('aria-label') ?? element.tagName)
