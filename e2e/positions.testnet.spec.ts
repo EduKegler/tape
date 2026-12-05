@@ -268,6 +268,37 @@ test('cancel all keeps its answer after the last order goes', async ({ page, wal
   await expect(cancel.getByRole('button', { name: 'Done' })).toBeVisible()
 })
 
+// Hyperliquid's recorded meta marks MATIC delisted, so Tape has no market for a position held in it.
+const MATIC_LONG = position('MATIC', '100', '0.5', '50.0', '0.0')
+
+test('close all reports a position it could not send', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG, MATIC_LONG], [])
+  hyperliquid.exchange = () => replyOf('close')
+  await account.getByRole('button', { name: 'Close all 2' }).click()
+  const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+  await asking.getByRole('button', { name: 'Close 2 positions at market' }).click()
+
+  const batch = page.getByRole('dialog', { name: 'Closed 1 of 2 on Hyperliquid' })
+  await expect(batch.getByRole('listitem').filter({ hasText: 'MATIC' })).toContainText(
+    'Not sentTape does not list this market',
+  )
+  expect(writes(hyperliquid.sent)).toHaveLength(1)
+})
+
+test('close all says so when it could send none', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [MATIC_LONG], [])
+  await account.getByRole('button', { name: 'Close all 1' }).click()
+  const asking = page.getByRole('dialog', { name: 'Close positions on Hyperliquid' })
+  await asking.getByRole('button', { name: 'Close 1 position at market' }).click()
+
+  const batch = page.getByRole('dialog', { name: 'Closed 0 of 1 on Hyperliquid' })
+  await expect(batch.getByRole('listitem').filter({ hasText: 'MATIC' })).toContainText(
+    'Not sentTape does not list this market',
+  )
+  await expect(batch.getByRole('button', { name: 'Done' })).toBeVisible()
+  expect(writes(hyperliquid.sent)).toEqual([])
+})
+
 for (const [scope, asset] of [
   ['in profit', BTC],
   ['in loss', ETH],

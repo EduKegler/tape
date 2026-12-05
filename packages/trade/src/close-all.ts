@@ -1,5 +1,5 @@
 import type { MarketSpec } from '@tape/core/market'
-import { closeIntent } from './intent'
+import { checkSize, closeIntent } from './intent'
 import type { CloseExit } from './intent'
 import { TradeFailure, sentOrders } from './types'
 import type { CloseRow, CommandOutcome, OrderIntent, Position } from './types'
@@ -12,23 +12,34 @@ const IN_SCOPE: Record<CloseScope, (pnl: number) => boolean> = {
   loss: (pnl) => pnl < 0,
 }
 
+/** A position a close-all could not send, with the words that say why. */
+export type Skipped = { readonly position: Position; readonly reason: string }
+
 /**
  * One reduce-only order for each position in scope, for its whole size. `skipped` holds the
- * positions Tape has no market for, or whose size is off the market's step.
+ * positions Tape has no market for, or whose size is off the market's step, each with its reason.
  */
 export function closeIntents(
   positions: readonly Position[],
   specOf: (symbol: string) => MarketSpec | undefined,
   scope: CloseScope,
   exit: CloseExit,
-): { readonly intents: readonly OrderIntent[]; readonly skipped: readonly Position[] } {
+): { readonly intents: readonly OrderIntent[]; readonly skipped: readonly Skipped[] } {
   const intents: OrderIntent[] = []
-  const skipped: Position[] = []
+  const skipped: Skipped[] = []
   for (const position of positions.filter((held) => IN_SCOPE[scope](Number(held.unrealizedPnl)))) {
     const spec = specOf(position.symbol)
-    const intent = spec ? closeIntent(spec, position, exit) : null
+    if (!spec) {
+      skipped.push({ position, reason: 'Tape does not list this market' })
+      continue
+    }
+    const intent = closeIntent(spec, position, exit)
     if (intent) intents.push(intent)
-    else skipped.push(position)
+    else
+      skipped.push({
+        position,
+        reason: checkSize(spec, position.size.replace(/^-/, '')) ?? 'Size is off the market step',
+      })
   }
   return { intents, skipped }
 }
