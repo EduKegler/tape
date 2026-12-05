@@ -82,6 +82,7 @@ const STOP_LOSS = order('BTC', 45, {
   triggerPx: '76000.0',
   isPositionTpsl: true,
 })
+const SELLING = order('BTC', 46, { side: 'A', limitPx: '90000.0' })
 
 async function holding(page: Page, network: Network, positions: readonly unknown[], orders: readonly unknown[]) {
   const hyperliquid = await fakeHyperliquid(page, network)
@@ -226,6 +227,46 @@ for (const { leg, removed, kept, shownAfter, armedAfter, note } of [
       await expect(ruler.getByRole('button', { name: /^Cancel (take profit|stop loss)$/ })).toHaveCount(1)
     },
   )
+
+test(
+  'cancel on an order row sends one cancel for that order and the list reads without it',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING, SELLING])
+    await account.getByRole('radio', { name: 'Orders 2' }).click()
+    // Hyperliquid testnet's recorded answer to a cancel that took the order off.
+    onWrite(hyperliquid, replyOf('cancel'), { frontendOpenOrders: [SELLING] })
+    await account
+      .getByRole('row')
+      .filter({ hasText: '70,000' })
+      .getByRole('button', { name: 'Cancel', exact: true })
+      .click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toEqual({ type: 'cancel', cancels: [{ a: BTC, o: 41 }] })
+    await expect(account.getByRole('status')).toHaveText('Canceled 1')
+
+    await expect(account.getByRole('radio', { name: 'Orders 1' })).toBeVisible()
+    await expect(account.getByRole('row').filter({ hasText: '70,000' })).toHaveCount(0)
+    await expect(account.getByRole('row').filter({ hasText: '90,000' })).toBeVisible()
+  },
+)
+
+test(
+  'cancel order inside Move sends one cancel and the order leaves the list',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Move', exact: true }).click()
+    const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+    // Hyperliquid testnet's recorded answer to a cancel that took the order off.
+    onWrite(hyperliquid, replyOf('cancel'), { frontendOpenOrders: [] })
+    await move.getByRole('button', { name: 'Cancel order' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
+    expect(writes(hyperliquid.sent)[0]?.action).toEqual({ type: 'cancel', cancels: [{ a: BTC, o: 41 }] })
+    await expect(account.getByText('No open orders.')).toBeVisible()
+  },
+)
 
 test(
   'closing half at a limit rests one reduce-only order',
