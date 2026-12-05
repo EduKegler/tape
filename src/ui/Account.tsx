@@ -101,6 +101,11 @@ function AccountBody({
   const symbol = specs.data?.get(base)?.venueSymbol
   const snapshot = view?.kind === 'live' ? view.snapshot : null
   const storedWithdrawal = useStoredWithdrawal(account)
+  const gone =
+    snapshot !== null
+    && ((open?.kind === 'position' && !snapshot.positions.some((position) => position.symbol === open.symbol))
+      || (open?.kind === 'order' && !snapshot.orders.some((order) => order.ref === open.ref)))
+  if (gone) setOpen(null)
   const holding = snapshot?.positions.find((position) => position.symbol === symbol)
   const held = holding ? (leverageOf(holding)?.toString() ?? null) : null
   const busy = (command: Command) => inFlight.some((pending) => JSON.stringify(pending) === JSON.stringify(command))

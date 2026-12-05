@@ -483,3 +483,24 @@ test('a failed read after an empty one does not say there is no account', async 
   await expect(account.getByRole('alert')).toHaveText('Could not read the account. The venue did not answer. Retry')
   await expect(account.getByText('No account on this venue yet')).toHaveCount(0)
 })
+
+test('a position panel does not open by itself when a new position appears in that market', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
+  hyperliquid.exchange = () => replyOf('close')
+  await account.getByRole('button', { name: 'Close', exact: true }).click()
+  const close = page.getByRole('dialog', { name: /^BTC Long/ })
+  hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state([]) }
+  await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
+  await expect(account.getByText('No open positions.')).toBeVisible()
+
+  hyperliquid.account = {
+    ...hyperliquid.account,
+    clearinghouseState: state([position('BTC', '0.02', '81000.0', '1620.0', '0.0')]),
+  }
+  await page.clock.fastForward(10_000)
+  await expect(account.getByRole('button', { name: 'Close', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: /^BTC Long/ })).toHaveCount(0)
+})
