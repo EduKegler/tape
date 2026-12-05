@@ -43,6 +43,9 @@ export type TradeSession =
       readonly enable: () => void
       readonly progress: StepId | null
       readonly error: TradeError | null
+      readonly stepsError: TradeError | null
+      readonly checking: boolean
+      readonly retrySteps: () => void
     }
   | {
       readonly status: 'ready'
@@ -197,7 +200,10 @@ export function useTradeSession(venue: VenueId): TradeSession {
     keyed: slot?.endsWith(':keyed') ?? false,
     enable: () => enable.mutate(),
     progress,
-    error: enable.error?.error ?? steps.error?.error ?? null,
+    error: enable.error?.error ?? null,
+    stepsError: steps.error?.error ?? null,
+    checking: steps.isFetching,
+    retrySteps: () => void steps.refetch(),
   }
 }
 

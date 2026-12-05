@@ -1,6 +1,7 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useDisconnect } from 'wagmi'
 import type { Connector } from 'wagmi'
+import { ErrorMark } from '#/ui/ErrorMark'
 import { shortAddress } from '#/ui/format'
 import { Button, Popover } from '#/ui/primitives'
 import { WalletTile } from './Connect'
@@ -27,25 +28,41 @@ export function Disconnect({
   const backdrop = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const busy = useRef(false)
+  const [failed, setFailed] = useState(false)
   const { mutateAsync: disconnect } = useDisconnect()
   const parts = () => ({ layer: layer.current, backdrop: backdrop.current, body: body.current })
 
-  const finish = async (leave: () => Promise<unknown>) => {
+  const finish = async (leave: () => Promise<boolean>) => {
     if (busy.current) return
     busy.current = true
-    await leave()
-    onClosed()
-    busy.current = false
+    try {
+      if (await leave()) onClosed()
+    } finally {
+      busy.current = false
+    }
   }
   const stay = () =>
-    finish(() => foldInto(parts(), held?.opener.isConnected ? held.opener.getBoundingClientRect() : null))
+    finish(async () => {
+      setFailed(false)
+      await foldInto(parts(), held?.opener.isConnected ? held.opener.getBoundingClientRect() : null)
+      return true
+    })
   const leave = () =>
     finish(async () => {
       const duration = reducedMotion() ? 100 : 160
+      setFailed(false)
       void fade(backdrop.current, 0, duration)
       await fade(layer.current?.parentElement ?? null, 0, duration)
-      await disconnect()
+      try {
+        await disconnect()
+      } catch {
+        void fade(backdrop.current, 1, duration)
+        await fade(layer.current?.parentElement ?? null, 1, duration)
+        setFailed(true)
+        return false
+      }
       await nextFrame()
+      return true
     })
 
   return (
@@ -68,6 +85,7 @@ export function Disconnect({
       {held && (
         <Body
           held={held}
+          failed={failed}
           onMount={() => void growFrom(parts(), held.opener.getBoundingClientRect())}
           onStay={() => void stay()}
           onLeave={() => void leave()}
@@ -79,11 +97,13 @@ export function Disconnect({
 
 function Body({
   held,
+  failed,
   onMount,
   onStay,
   onLeave,
 }: {
   held: Held
+  failed: boolean
   onMount: () => void
   onStay: () => void
   onLeave: () => void
@@ -104,6 +124,14 @@ function Body({
           </p>
         </div>
       </div>
+      {failed && (
+        <p role="alert" className="mt-3 flex gap-1.5 text-level1">
+          <ErrorMark />
+          <span className="min-w-0">
+            Tape could not disconnect {held.connector.name}. Try again, or disconnect it in the wallet.
+          </span>
+        </p>
+      )}
       <div data-stagger className="mt-4 flex gap-2">
         <Button look="secondary-raised" size="md" className="flex-1" onClick={onStay}>
           Stay connected

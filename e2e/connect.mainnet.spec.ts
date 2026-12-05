@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { fakeChains } from './chain'
 import {
   TEST_WALLET,
@@ -23,6 +24,29 @@ const EMAIL_HINT =
   "Signed in to Hyperliquid with email? Export it from Hyperliquid's settings with Export Email Wallet, import it into your wallet, then connect here."
 const EXPORT_DOCS = 'https://hyperliquid.gitbook.io/hyperliquid-docs/onboarding/export-your-email-wallet'
 
+async function connectListAndEscape(page: Page) {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const connect = page.getByRole('banner').getByRole('button', { name: 'Connect', exact: true })
+  await connect.click()
+
+  const dialog = connectPanel(page)
+  await expect(dialog.getByRole('button', { name: /^(Rabby Wallet|MetaMask) Detected$/ })).toHaveCount(2)
+  await expect(dialog.getByRole('button', { name: /WalletConnect/ })).toHaveCount(0)
+  await expect(dialog.getByText('In this browser')).toBeVisible()
+  await expect(
+    dialog.getByText('Connecting shares your address. Nothing is signed until you enable trading on a venue.'),
+  ).toBeVisible()
+  await expect(dialog.getByText(EMAIL_HINT)).toBeVisible()
+  await expect(dialog.getByRole('link', { name: 'Export Email Wallet' })).toHaveAttribute('href', EXPORT_DOCS)
+  await expect(dialog.getByRole('button', { name: /^Rabby Wallet/ })).toBeFocused()
+  await settled(page)
+  await expectAccessible(page)
+
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(connect).toBeFocused()
+}
+
 test.describe('with two browser wallets', () => {
   test.use({ walletNames: ['Rabby Wallet', 'MetaMask'] })
 
@@ -30,26 +54,7 @@ test.describe('with two browser wallets', () => {
     page,
     wallet,
   }) => {
-    await openMarket(page, '/hyperliquid/BTC?interval=1m')
-    const connect = page.getByRole('banner').getByRole('button', { name: 'Connect', exact: true })
-    await connect.click()
-
-    const dialog = connectPanel(page)
-    await expect(dialog.getByRole('button', { name: /^(Rabby Wallet|MetaMask) Detected$/ })).toHaveCount(2)
-    await expect(dialog.getByRole('button', { name: /WalletConnect/ })).toHaveCount(0)
-    await expect(dialog.getByText('In this browser')).toBeVisible()
-    await expect(
-      dialog.getByText('Connecting shares your address. Nothing is signed until you enable trading on a venue.'),
-    ).toBeVisible()
-    await expect(dialog.getByText(EMAIL_HINT)).toBeVisible()
-    await expect(dialog.getByRole('link', { name: 'Export Email Wallet' })).toHaveAttribute('href', EXPORT_DOCS)
-    await expect(dialog.getByRole('button', { name: /^Rabby Wallet/ })).toBeFocused()
-    await settled(page)
-    await expectAccessible(page)
-
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-    await expect(connect).toBeFocused()
+    await connectListAndEscape(page)
     expect(wallet.asked()).toEqual([])
   })
 })
@@ -141,7 +146,7 @@ test('a reload restores the wallet without showing Connect first', async ({ page
   expect(await page.evaluate(() => Reflect.get(window, 'connectShown') === true)).toBe(false)
 })
 
-test('the address chip opens a small panel that asks before it disconnects', async ({ page, wallet: _wallet }) => {
+async function askBeforeDisconnect(page: Page) {
   await fakeChains(page, 'mainnet')
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const banner = page.getByRole('banner')
@@ -167,5 +172,71 @@ test('the address chip opens a small panel that asks before it disconnects', asy
   await dialog.getByRole('button', { name: 'Disconnect' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(banner.getByRole('button', { name: 'Connect', exact: true })).toBeFocused()
+  return chip
+}
+
+test('the address chip opens a small panel that asks before it disconnects', async ({ page, wallet: _wallet }) => {
+  await expect(await askBeforeDisconnect(page)).toHaveCount(0)
+})
+
+test('a wallet that will not disconnect brings the panel back and says so', async ({ page, wallet: _wallet }) => {
+  await fakeChains(page, 'mainnet')
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const banner = page.getByRole('banner')
+  await connectWallet(page, banner.getByRole('button', { name: 'Connect', exact: true }))
+  // wagmi's injected connector swallows a failed wallet_revokePermissions; only removing its listeners can throw.
+  await page.evaluate(() => {
+    const provider = (window as unknown as { ethereum: { removeListener: unknown; keep?: unknown } }).ethereum
+    provider.keep = provider.removeListener
+    provider.removeListener = () => {
+      throw new Error('The wallet would not let go')
+    }
+  })
+  const chip = banner.getByRole('button', { name: ALICE })
+  await chip.click()
+  const dialog = page.getByRole('dialog', { name: 'Disconnect this wallet?' })
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText(
+    `Tape could not disconnect ${TEST_WALLET}. Try again, or disconnect it in the wallet.`,
+  )
+  await settled(page)
+  const opacity = () =>
+    dialog.evaluate((node) => {
+      let shown = 1
+      for (let element: Element | null = node; element; element = element.parentElement)
+        shown *= Number(getComputedStyle(element).opacity)
+      return shown
+    })
+  await expect.poll(opacity).toBe(1)
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(chip).toBeFocused()
+
+  await page.evaluate(() => {
+    const provider = (window as unknown as { ethereum: { removeListener: unknown; keep: unknown } }).ethereum
+    provider.removeListener = provider.keep
+  })
+  await chip.click()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
   await expect(chip).toHaveCount(0)
+})
+
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test.describe('with two browser wallets', () => {
+    test.use({ walletNames: ['Rabby Wallet', 'MetaMask'] })
+
+    test('the header Connect lists each wallet and Escape hands focus back', async ({ page, wallet }) => {
+      await connectListAndEscape(page)
+      expect(wallet.asked()).toEqual([])
+      expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+    })
+  })
+
+  test('the address chip asks before it disconnects', async ({ page, wallet: _wallet }) => {
+    await expect(await askBeforeDisconnect(page)).toHaveCount(0)
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+  })
 })

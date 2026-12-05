@@ -1,6 +1,6 @@
 import type { TradeSession } from '#/trade/hooks'
 import { Button } from './primitives'
-import { TradeNote } from './TradeNote'
+import { ReadNote, TradeNote } from './TradeNote'
 
 export function EnableTrading({ session }: { session: Extract<TradeSession, { status: 'setup' }> }) {
   const busy = session.progress !== null
@@ -31,8 +31,16 @@ export function EnableTrading({ session }: { session: Extract<TradeSession, { st
             {step.done && <span className="sr-only">, done</span>}
           </li>
         ))}
-        {!session.steps && <li className="text-level3">Checking the venue…</li>}
+        {!session.steps && !session.stepsError && <li className="text-level3">Checking the venue…</li>}
       </ol>
+      {session.stepsError && (
+        <ReadNote
+          what="the setup steps"
+          error={session.stepsError}
+          onRetry={session.retrySteps}
+          busy={session.checking}
+        />
+      )}
       <p aria-live="polite" className="text-level2 empty:hidden">
         {signingAgain
           && 'Sign the same request once more, so Tape can check your wallet signs it the same way each time.'}
