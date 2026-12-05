@@ -316,7 +316,12 @@ export function useTradeCommands(ref: AccountRef | null) {
       pending: mutation.isPending,
       command: mutation.variables ?? null,
       lookup: unknown
-        ? { result: lookup.data ?? null, error: lookup.error?.error ?? null, pending: lookup.isPending }
+        ? {
+            result: lookup.data ?? null,
+            error: lookup.error?.error ?? null,
+            pending: lookup.isPending || lookup.isFetching,
+            askAgain: () => void lookup.refetch(),
+          }
         : null,
     },
     inFlight,

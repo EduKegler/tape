@@ -18,7 +18,7 @@ export function TradeNote({ error }: { error: TradeError | null }) {
   )
 }
 
-type Lookup = { readonly result: OrderLookup | null; readonly error: TradeError | null }
+type Lookup = { readonly result: OrderLookup | null; readonly error: TradeError | null; readonly pending: boolean }
 
 export function OrderNote({
   error,
@@ -63,18 +63,20 @@ export function OrderNote({
 }
 
 function LookupLine({ lookup }: { lookup: Lookup }) {
-  const blocks = !lookup.error && lookup.result?.kind !== 'absent'
-  const text = lookup.error
-    ? `Could not ask the venue about this order. ${describeError(lookup.error).title}`
-    : !lookup.result
-      ? 'Asking the venue for this order…'
-      : lookup.result.kind === 'found'
-        ? `The venue has this order. ${lookup.result.detail}. Do not send it again.`
-        : `The venue does not show this order. ${lookup.result.detail}`
+  const sure = lookup.result?.kind === 'absent' && !lookup.result.mayLag
+  const text = lookup.pending
+    ? 'Asking the venue for this order…'
+    : lookup.error
+      ? `Could not ask the venue about this order. ${readFailure(lookup.error)}`
+      : !lookup.result
+        ? 'Asking the venue for this order…'
+        : lookup.result.kind === 'found'
+          ? `The venue has this order. ${lookup.result.detail}. Do not send it again.`
+          : `The venue does not show this order. ${lookup.result.detail}`
   return (
     <p
-      data-order-lookup={lookup.error ? 'error' : (lookup.result?.kind ?? 'pending')}
-      className={`text-level1 tabular-nums ${blocks ? 'font-medium' : ''}`}
+      data-order-lookup={lookup.pending ? 'pending' : lookup.error ? 'error' : (lookup.result?.kind ?? 'pending')}
+      className={`text-level1 tabular-nums ${sure ? '' : 'font-medium'}`}
     >
       {text}
     </p>
