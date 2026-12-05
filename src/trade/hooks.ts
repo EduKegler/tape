@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { queryOptions, skipToken, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Mutation } from '@tanstack/react-query'
+import type { Mutation, MutationState, QueryClient } from '@tanstack/react-query'
 import { UserRejectedRequestError, isAddress } from 'viem'
 import type { VenueId } from '@tape/core/ids'
 import { isRecord } from '@tape/core/json'
@@ -248,11 +248,19 @@ export function useMarginReading(ref: AccountRef | null, symbol: string): Margin
   return query.data ? { status: 'known', state: query.data } : { status: 'unknown' }
 }
 
-export function useTradeCommands(ref: AccountRef | null) {
+function forgetSettled(client: QueryClient, mutationKey: readonly unknown[]) {
+  const cache = client.getMutationCache()
+  for (const entry of cache.findAll({ mutationKey, exact: true }))
+    if (entry.state.status !== 'pending') cache.remove(entry)
+}
+
+export function useTradeCommands(ref: AccountRef | null, keep: 'ticket' | null = null) {
   const client = useQueryClient()
   const commandKey = ref ? tradeKeys(ref).command : ['trade', 'none', 'command']
+  const ownKey = keep ? [...commandKey, keep] : commandKey
   const mutation = useMutation<CommandOutcome, TradeFailure, Command>({
-    mutationKey: commandKey,
+    mutationKey: ownKey,
+    ...(keep && { gcTime: Infinity }),
     networkMode: 'always',
     mutationFn: (command) =>
       ref
@@ -260,6 +268,7 @@ export function useTradeCommands(ref: AccountRef | null) {
         : Promise.reject(new Error('no account')),
     onMutate: (command) => {
       if (ref) track(commandSent(ref.venue, command))
+      if (keep) forgetSettled(client, ownKey)
     },
     onSuccess: (outcome, command) => {
       if (ref) track(commandResult(ref.venue, command, { ok: outcome }))
@@ -281,9 +290,13 @@ export function useTradeCommands(ref: AccountRef | null) {
     filters: { mutationKey: commandKey, status: 'pending' },
     select: (pending: Mutation<CommandOutcome, TradeFailure, Command>) => pending.state.variables,
   })
+  const kept = useMutationState<MutationState<CommandOutcome, TradeFailure, Command>>({
+    filters: { mutationKey: ownKey, exact: true },
+  })
+  const state = keep ? kept.at(-1) : mutation
   const unknown =
-    mutation.error?.error.kind === 'unknown-outcome' && mutation.variables
-      ? sentOrders(mutation.variables, mutation.submittedAt)
+    state?.error?.error.kind === 'unknown-outcome' && state.variables
+      ? sentOrders(state.variables, state.submittedAt)
       : null
   const lookup = useQuery(
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the client ids and the send time name the write
@@ -314,10 +327,10 @@ export function useTradeCommands(ref: AccountRef | null) {
       return true
     },
     last: {
-      outcome: mutation.data ?? null,
-      error: mutation.error?.error ?? null,
-      pending: mutation.isPending,
-      command: mutation.variables ?? null,
+      outcome: state?.data ?? null,
+      error: state?.error?.error ?? null,
+      pending: state?.status === 'pending',
+      command: state?.variables ?? null,
       lookup: unknown
         ? {
             result: lookup.data ?? null,

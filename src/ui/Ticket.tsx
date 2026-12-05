@@ -37,7 +37,7 @@ import { apportion } from '@tape/trade/scale-order'
 import type { Slice } from '@tape/trade/scale-order'
 import { estimateLiquidation } from '@tape/trade/liquidation'
 import type { Entry } from '@tape/trade/liquidation'
-import { isTif, toBps } from '@tape/trade/types'
+import { accountKey, isTif, toBps } from '@tape/trade/types'
 import type { AccountRef, Capabilities, Side, Tif, TradeError } from '@tape/trade/types'
 import type { MarginReading, TradeSession } from '#/trade/hooks'
 import { useAccountView, useMarginReading, useTradeCommands, useTradeSession } from '#/trade/hooks'
@@ -54,7 +54,7 @@ import { TopicStatus } from './PanelStatus'
 import { Button, Checkbox, Input, Select } from './primitives'
 import { marketQuery } from './queries'
 import { OrderNote, TradeNote } from './TradeNote'
-import { proposedPrice, SLIPPAGE_STEPS, slippageBps } from './ticket-store'
+import { markSent, proposedPrice, sentDrafts, SLIPPAGE_STEPS, slippageBps } from './ticket-store'
 import { HOLDS, PHASE_LABEL, phaseOf } from './ticket-phase'
 import type { Phase } from './ticket-phase'
 
@@ -188,6 +188,14 @@ function ReadOnly({ venue, base }: { venue: VenueId; base: Base }) {
   )
 }
 
+const NOTHING_SENT: ReturnType<typeof useTradeCommands>['last'] = {
+  outcome: null,
+  error: null,
+  pending: false,
+  command: null,
+  lookup: null,
+}
+
 function TicketForm({
   spec,
   group,
@@ -217,10 +225,11 @@ function TicketForm({
   const caps = session.status === 'ready' || session.status === 'setup' ? session.capabilities : null
   const triggerOrders = caps?.triggers?.orders ?? 0
   const canSend = session.status === 'ready' || (session.status === 'setup' && session.keyed)
-  const { run, last, inFlight } = useTradeCommands(ref)
+  const { run, last, inFlight } = useTradeCommands(ref, 'ticket')
   const placing = inFlight.some((command) => command?.kind === 'place')
-  const [sent, setSent] = useState<string | null>(null)
-  const draftOf = (values: object) => JSON.stringify([side, kind, protect, values])
+  const here = last.command?.kind === 'place' && last.command.intent.spec.key === spec.key ? last : NOTHING_SENT
+  const sent = useSelector(sentDrafts, (drafts) => (ref ? (drafts[accountKey(ref)] ?? null) : null))
+  const draftOf = (values: object) => JSON.stringify([spec.key, side, kind, protect, values])
   const margin = useMarginReading(ref, spec.venueSymbol)
   const build = (value: TicketValues) => {
     const exits = protect && takesExits(kind)
@@ -243,7 +252,7 @@ function TicketForm({
   const form = useForm({
     defaultValues: DEFAULT_VALUES,
     onSubmit: ({ value }) => {
-      if (!ref || !canSend || HOLDS.has(phaseOf(last, placing, sent, draftOf(value)))) return
+      if (!ref || !canSend || HOLDS.has(phaseOf(here, placing, sent, draftOf(value)))) return
       const result = build(value)
       if (!result.ok) {
         setBuilt({
@@ -259,7 +268,7 @@ function TicketForm({
       }
       if (!run({ kind: 'place', intent: result.intent })) return
       setBuilt(null)
-      setSent(draftOf(value))
+      markSent(accountKey(ref), draftOf(value))
     },
   })
 
@@ -298,7 +307,10 @@ function TicketForm({
         void form.handleSubmit()
       }}
     >
-      <fieldset disabled={placing || last.pending} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <fieldset
+        disabled={placing || here.pending}
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+      >
         <div className="grid grid-cols-2 gap-1 rounded-lg bg-inset p-1">
           {(['buy', 'sell'] as const).map((choice) => (
             <Button
@@ -683,16 +695,14 @@ function TicketForm({
                   {ref && <VenueAvailable account={ref} />}
                 </dl>
                 {built && <TradeNote error={built} />}
-                {last.command?.kind === 'place' && (
-                  <OrderNote error={last.error} outcome={last.outcome} lookup={last.lookup} />
-                )}
+                {here.command && <OrderNote error={here.error} outcome={here.outcome} lookup={here.lookup} />}
                 <SubmitArea
                   summary={summary}
                   session={session}
                   side={side}
                   base={spec.base}
-                  phase={phaseOf(last, placing, sent, draftOf(values))}
-                  onAskAgain={last.lookup?.askAgain ?? null}
+                  phase={phaseOf(here, placing, sent, draftOf(values))}
+                  onAskAgain={here.lookup?.askAgain ?? null}
                   canSubmit={canSubmit && canSend}
                   fix={invalid ? fixText(invalid, values.takeProfits.length) : null}
                 />
