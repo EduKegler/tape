@@ -24,6 +24,7 @@ const known: DepositReadings = {
   code: '0x',
   terms: null,
   gasCost: 10n ** 12n,
+  value: 0n,
   rejected: null,
 }
 const config: TradeConfig = {
@@ -107,15 +108,17 @@ describe('deposit issues', () => {
     ).toEqual([])
   })
 
-  it('stops a deposit the venue refuses, and counts the messenger fee in the gas the wallet needs', () => {
+  it('stops a deposit the venue refuses, and counts the wei the calls carry in the gas the wallet needs', () => {
     const terms: DepositTerms = {
       fee: { expected: 0n, max: 0n },
       message: { via: 'LayerZero', wei: 10n ** 14n },
       refusal: { kind: 'no-account' },
     }
-    expect(depositIssues(bridge, 10_000_000n, { ...known, native: 10n ** 14n, terms })).toEqual([
+    // The calls carry the 10^14 wei fee with a fifth more, 1.2 × 10^14.
+    const value = 12n * 10n ** 13n
+    expect(depositIssues(bridge, 10_000_000n, { ...known, native: value, terms, value })).toEqual([
       { kind: 'no-account' },
-      { kind: 'insufficient-gas', need: 10n ** 14n + 10n ** 12n, have: 10n ** 14n },
+      { kind: 'insufficient-gas', need: value + 10n ** 12n, have: value },
     ])
   })
 
@@ -165,7 +168,7 @@ describe('deposit issues', () => {
   })
 
   it('waits for readings it does not have yet', () => {
-    const unknown = { usdc: null, native: null, code: null, terms: null, gasCost: null, rejected: null }
+    const unknown = { usdc: null, native: null, code: null, terms: null, gasCost: null, value: null, rejected: null }
     expect(depositIssues(bridge, 10_000_000n, unknown)).toEqual([])
   })
 })

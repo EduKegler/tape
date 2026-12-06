@@ -172,8 +172,8 @@ test('a deposit declined after the approval went through pays the LayerZero fee 
       value: 0n,
       chainId: ARBITRUM_SEPOLIA,
     },
-    // getDepositFee answers 10^14 wei, the 0.0001 ETH the form shows as the LayerZero fee.
-    { to: VAULT, data: vaultDeposit(10_000_000n), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
+    // getDepositFee answers 10^14 wei, the 0.0001 ETH the form shows as the LayerZero fee, and the call pays a fifth more.
+    { to: VAULT, data: vaultDeposit(10_000_000n), value: 12n * 10n ** 13n, chainId: ARBITRUM_SEPOLIA },
   ])
 
   await expect(dialog.locator('dt:text-is("Wallet asks") + dd')).toHaveText('Once, for the deposit')

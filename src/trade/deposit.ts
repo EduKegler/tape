@@ -141,6 +141,7 @@ export function useDepositQuote(ref: AccountRef, route: DepositRoute, amount: bi
     code: code.isSuccess ? (code.data ?? '0x') : null,
     terms: terms.data ?? null,
     gasCost,
+    value: calls?.reduce((sum, call) => sum + call.value, 0n) ?? null,
     rejected: gas.data?.rejected ?? null,
   }
   const issues = amount ? depositIssues(route, amount, readings) : []

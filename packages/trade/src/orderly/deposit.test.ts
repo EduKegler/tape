@@ -228,12 +228,23 @@ describe('Orderly Vault deposit', () => {
     const short = route.calls(recorded.owner, recorded.amount, terms, recorded.amount - 1n)
     expect(short.map((call) => [call.kind, call.to, call.value])).toEqual([
       ['approve', ARBITRUM_USDC, 0n],
-      ['deposit', VAULT, recorded.value],
+      // The quoted fee with a fifth more: 125,145,020,823,749 × 6 / 5 = 150,174,024,988,498.8, rounded up.
+      ['deposit', VAULT, 150_174_024_988_499n],
     ])
     expect(short[1]!.data).toBe(recorded.input)
     expect(route.calls(recorded.owner, recorded.amount, terms, recorded.amount).map((call) => call.kind)).toEqual([
       'deposit',
     ])
+  })
+
+  it('pays a fifth over the quoted LayerZero fee, rounded up, so a fee that rises before inclusion still clears', async () => {
+    const { fetch } = orderlyAnswering(ACCOUNT.registered)
+    const { chain } = chainAnswering(VAULT_READS)
+    const route = arbitrum()
+    const terms = await route.terms({ fetch, chain }, recorded.owner, recorded.amount)
+    const [deposit] = route.calls(recorded.owner, recorded.amount, terms, recorded.amount)
+    // 108,553,163,301,856 × 6 / 5 = 130,263,795,962,227.2 by hand, rounded up.
+    expect(deposit?.value).toBe(130_263_795_962_228n)
   })
 })
 
