@@ -1,5 +1,5 @@
 import { connectPanel, expect, openMarket, panel, settled, test } from './fixtures'
-import { INSIDE, ZOOMED_IN, crossedEdges, cutText, sideways } from './reflow'
+import { INSIDE, ZOOMED_IN, crossedEdges, cutText, sideways, spaceText } from './reflow'
 
 test('at 320 px the market page keeps every header stat, the candle values and the footer note', async ({ page }) => {
   await page.setViewportSize(ZOOMED_IN)
@@ -33,3 +33,20 @@ for (const size of [
     await openMarket(page, '/hyperliquid/BTC?interval=1m')
     expect(await cutText(page.getByRole('navigation', { name: 'Venue' }))).toEqual([])
   })
+
+test('with widened text spacing at 1280×800 the venues table and the footer keep their text whole', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await spaceText(page)
+  expect(await cutText(panel(page, 'Venues'))).toEqual([])
+  expect(await cutText(page.getByRole('contentinfo'))).toEqual([])
+})
+
+test('with widened text spacing at 320 px the page does not scroll sideways', async ({ page }) => {
+  await page.setViewportSize(ZOOMED_IN)
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await spaceText(page)
+  expect(await sideways(page)).toBe(0)
+})

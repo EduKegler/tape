@@ -111,15 +111,15 @@ function Quotes({ row }: { row: CompareRow | undefined }) {
           Reconnecting
         </span>
         <span className="flex gap-3">
-          <span className={`w-21 text-right ${value}`}>
+          <span className={`min-w-21 text-right ${value}`}>
             <span className="sr-only">bid </span>
             {row.bid || '—'}
           </span>
-          <span className={`w-21 text-right ${value}`}>
+          <span className={`min-w-21 text-right ${value}`}>
             <span className="sr-only">ask </span>
             {row.ask || '—'}
           </span>
-          <span className={`w-14 text-right ${value}`}>
+          <span className={`min-w-14 text-right ${value}`}>
             <span className="sr-only">basis </span>
             {row.basisBps || '—'}
           </span>
@@ -128,9 +128,9 @@ function Quotes({ row }: { row: CompareRow | undefined }) {
     )
   return (
     <span className="flex shrink-0 gap-3 leading-none">
-      <Quote label="Bid" value={row.bid} best={row.bestBid && 'bid'} className={`w-21 ${value}`} />
-      <Quote label="Ask" value={row.ask} best={row.bestAsk && 'ask'} className={`w-21 ${value}`} />
-      <Quote label="Basis" value={row.basisBps} best={false} className={`w-14 ${value}`} />
+      <Quote label="Bid" value={row.bid} best={row.bestBid && 'bid'} className={`min-w-21 ${value}`} />
+      <Quote label="Ask" value={row.ask} best={row.bestAsk && 'ask'} className={`min-w-21 ${value}`} />
+      <Quote label="Basis" value={row.basisBps} best={false} className={`min-w-14 ${value}`} />
     </span>
   )
 }

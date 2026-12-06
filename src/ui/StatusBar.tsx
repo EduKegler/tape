@@ -9,7 +9,7 @@ export function StatusBar({ venue }: { venue: VenueId }) {
   const offline = hubOffline(stats)
   return (
     <footer
-      className={`flex flex-wrap items-center gap-x-5 gap-y-1 bg-surface px-4 py-1.5 text-xs text-level3 lg:h-8 lg:flex-nowrap lg:py-0 lg:whitespace-nowrap ${offline ? 'border-t border-warn' : ''}`}
+      className={`flex flex-wrap items-center gap-x-5 gap-y-1 bg-surface px-4 py-1.5 text-xs text-level3 lg:min-h-8 lg:flex-nowrap lg:py-0 lg:whitespace-nowrap ${offline ? 'border-t border-warn' : ''}`}
     >
       {stats ? (
         <>
@@ -52,7 +52,7 @@ export function StatusBar({ venue }: { venue: VenueId }) {
       ) : (
         <span>Starting hub…</span>
       )}
-      <span aria-live="polite" className={`ml-auto min-w-0 lg:truncate ${offline ? 'text-sm text-warn' : ''}`}>
+      <span aria-live="polite" className={`ml-auto min-w-0 lg:whitespace-normal ${offline ? 'text-sm text-warn' : ''}`}>
         {offline
           ? 'Offline. No venue socket is open, so every price on screen is frozen. Tape keeps retrying.'
           : sendsOrders(venue)
