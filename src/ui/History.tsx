@@ -12,7 +12,7 @@ import { NETWORK, VENUES } from '#/site'
 import { ErrorMark } from './ErrorMark'
 import { lastHistorySearch } from './HistoryLink'
 import { PILL_GROUP, Panel, Segmented } from './Panel'
-import { Button, InlineInput, NoData, Select, Table } from './primitives'
+import { Button, InlineInput, LiveSlot, NoData, Select, Table } from './primitives'
 import type { Column } from './primitives'
 import { useNow } from './now'
 import { readState } from './panel-state'
@@ -215,7 +215,9 @@ function Addresses({
           aria-describedby={walletHinted ? walletHintId : undefined}
         />
       </label>
-      {walletHinted && <AddressHint id={walletHintId}>0x followed by 40 hex characters.</AddressHint>}
+      <LiveSlot>
+        {walletHinted && <AddressHint id={walletHintId}>0x followed by 40 hex characters.</AddressHint>}
+      </LiveSlot>
       <label className="flex flex-col gap-2.5 text-xs text-level3">
         dYdX address
         <InlineInput
@@ -229,7 +231,9 @@ function Addresses({
           aria-describedby={dydxHinted ? dydxHintId : undefined}
         />
       </label>
-      {dydxHinted && <AddressHint id={dydxHintId}>dydx1 followed by 38 lowercase letters and digits.</AddressHint>}
+      <LiveSlot>
+        {dydxHinted && <AddressHint id={dydxHintId}>dydx1 followed by 38 lowercase letters and digits.</AddressHint>}
+      </LiveSlot>
       <Button look="primary" size="lg" type="submit" disabled={!walletOk || !dydxOk} className="mt-1 font-semibold">
         Read history
       </Button>

@@ -34,6 +34,8 @@ async function enable(page: Page) {
 
 const orders = (sent: readonly ExchangeBody[]) => sent.filter((body) => body.action.type === 'order')
 
+const restingOrders = (oid: number) => (body: ExchangeBody) => (body.action.type === 'order' ? resting(oid) : ACCEPTED)
+
 async function shownOnTicket(ticket: Locator) {
   return {
     buy:
@@ -47,6 +49,9 @@ async function shownOnTicket(ticket: Locator) {
 test('enabling Hyperliquid has the wallet approve an agent and sends that approval', async ({ page, wallet }) => {
   const { hyperliquid, ticket } = await connect(page)
   await expectAccessible(page)
+  const signAgain = ticket.locator('p[aria-live="polite"]')
+  await expect(signAgain).toBeAttached()
+  expect(await signAgain.evaluate((element) => getComputedStyle(element).display)).not.toBe('none')
   await ticket.getByRole('button', { name: 'Enable trading' }).click()
   await expect(ticket.getByRole('button', { name: 'Enable trading' })).toHaveCount(0)
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
@@ -545,7 +550,7 @@ test('an order worth less than the venue minimum shows on the size field and is 
   expect(orders(hyperliquid.sent)).toEqual([])
   await expect(size).toHaveAttribute('aria-invalid', 'true')
   await size.fill('0.0002')
-  await expect(size).toHaveAccessibleDescription('')
+  await expect(size).toHaveAccessibleDescription('Step 0.00001')
   expect(orders(hyperliquid.sent)).toEqual([])
 })
 
@@ -630,7 +635,7 @@ test('a retracement of 0 or 100% stops in the ticket and sends nothing', async (
   const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
   for (const value of ['0', '100']) {
     await retracement.fill(value)
-    await expect(retracement).toHaveAccessibleDescription('Above 0 and below 100%')
+    await expect(retracement).toHaveAccessibleDescription('Above 0 and below 100% From the best price')
     await expect(buy).toBeDisabled()
     await expect(buy).toHaveAccessibleDescription('Fix retracement to send.')
   }
@@ -647,10 +652,12 @@ test('switching the retracement unit checks the value against the unit picked', 
   const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
   const percent = ticket.getByRole('textbox', { name: 'Retracement (%)' })
   await percent.fill('800')
-  await expect(percent).toHaveAccessibleDescription('Above 0 and below 100%')
+  await expect(percent).toHaveAccessibleDescription('Above 0 and below 100% From the best price')
   await expect(buy).toBeDisabled()
   await ticket.getByRole('radio', { name: 'USDC', exact: true }).click()
-  await expect(ticket.getByRole('textbox', { name: 'Retracement (USDC)' })).toHaveAccessibleDescription('')
+  await expect(ticket.getByRole('textbox', { name: 'Retracement (USDC)' })).toHaveAccessibleDescription(
+    'From the best price',
+  )
   await expect(buy).toBeEnabled()
 })
 
@@ -700,6 +707,8 @@ test('three clicks in one tick send one order, and the next goes after the answe
   await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
   const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
+  await expect(ticket.getByRole('status')).toHaveCount(1)
+  await expect(ticket.getByRole('status')).toBeEmpty()
   await buy.evaluate((button: HTMLButtonElement) => {
     button.click()
     button.click()
@@ -739,7 +748,7 @@ test('an order on its way keeps the ticket sending on another market, and its an
 
   answer.resolve(resting(7))
   await expect(ticket.getByRole('button', { name: 'Buy / Long ETH' })).toBeVisible()
-  await expect(ticket.getByRole('status')).toHaveCount(0)
+  await expect(ticket.getByRole('status')).toBeEmpty()
 
   await market.getByRole('link', { name: 'BTC', exact: true }).click()
   await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 7')
@@ -778,6 +787,35 @@ test('a timed out order still shows its unknown outcome after a market switch, a
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC', exact: true })).toHaveCount(0)
   expect(orders(hyperliquid.sent)).toHaveLength(1)
   expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
+})
+
+test('an order refused because the trading key expired keeps the draft through enabling trading again', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  // Hyperliquid refuses an order signed by an agent it no longer holds, naming the wallet that does not exist.
+  hyperliquid.exchange = () => ({
+    json: { status: 'err', response: 'User or API Wallet 0x0000000000000000000000000000000000000001 does not exist.' },
+  })
+  const price = ticket.getByRole('textbox', { name: 'Price (USDC)' })
+  const size = ticket.getByRole('textbox', { name: 'Size (BTC)' })
+  await price.fill('70000')
+  await size.fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+
+  const enableAgain = ticket.getByRole('button', { name: 'Enable trading' })
+  await expect(enableAgain).toBeVisible()
+  await expect(price).toHaveValue('70000')
+  await expect(size).toHaveValue('0.002')
+
+  hyperliquid.exchange = restingOrders(9)
+  await enableAgain.click()
+  await expect(enableAgain).toHaveCount(0)
+  await expect(price).toHaveValue('70000')
+  await expect(size).toHaveValue('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+  await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 9')
 })
 
 test('a rejected order says so beside the submit button, with the venue words', async ({ page, wallet: _wallet }) => {

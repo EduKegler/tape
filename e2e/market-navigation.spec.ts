@@ -45,6 +45,26 @@ test('the interval, venues table, market and venue move around and keep the sear
   expect(search.get('group')).toBe('1')
 })
 
+test('moving to another market announces the new page, and changing the interval does not', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const announcer = page.locator('[data-route-announcer]')
+  await page.getByRole('navigation', { name: 'Market' }).getByRole('link', { name: 'ETH', exact: true }).click()
+  await expect(page).toHaveTitle(/^ETH on Hyperliquid/)
+  await expect(announcer).toHaveText(await page.title())
+  const announced = await announcer.textContent()
+
+  const chart = panel(page, 'Chart')
+  await chart.getByRole('radio', { name: '5m', exact: true }).click()
+  await expect(page).toHaveURL(/[?&]interval=5m(&|$)/)
+  await settled(page)
+  await expect(announcer).toHaveText(announced ?? '')
+
+  await page.goto('/hyperliquid/ETH')
+  await expect(page).toHaveTitle(/^ETH on Hyperliquid/)
+  await settled(page)
+  await expect(announcer).toHaveText('')
+})
+
 for (const path of ['/kraken/BTC', '/hyperliquid/a b', '/nope'])
   test(`${path} says the page is not found and leads back to trading`, async ({ page }) => {
     await page.goto(path)

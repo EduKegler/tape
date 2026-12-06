@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { parsePx } from '@tape/core/fixed'
 import { priceTick } from '@tape/core/market'
 import type { MarketSpec } from '@tape/core/market'
@@ -8,7 +8,7 @@ import { checkProtect, moveLegIntent } from '@tape/trade/protect'
 import type { ExitWish } from '@tape/trade/protect'
 import type { AccountRef, Capabilities, OpenOrder, Position } from '@tape/trade/types'
 import { useTradeCommands } from '#/trade/hooks'
-import { Button, UnitInput } from './primitives'
+import { Button, LiveSlot, UnitInput } from './primitives'
 import { Ruler } from './Ruler'
 import { domainOf } from './ruler-layout'
 import type { Domain } from './ruler-layout'
@@ -43,6 +43,7 @@ export function MovePanel({
   orders: readonly OpenOrder[]
 }) {
   const touch = useTouch(spec)
+  const errorId = useId()
   const { run, last, inFlight } = useTradeCommands(account)
   const was = Number(order.px)
   const now = touch?.mid ?? was
@@ -135,6 +136,7 @@ export function MovePanel({
             unit={spec.quote}
             value={price}
             aria-invalid={Boolean(priceError ?? legError)}
+            aria-describedby={(priceError ?? legError) ? errorId : undefined}
             onChange={(event) => {
               setPrice(event.target.value.trim())
               widen(typed(event.target.value))
@@ -147,6 +149,7 @@ export function MovePanel({
               unit={spec.base}
               value={size}
               aria-invalid={Boolean(sizeError)}
+              aria-describedby={sizeError && !(priceError ?? legError) ? errorId : undefined}
               onChange={(event) => setTypedSize(event.target.value.trim())}
               className="flex-1"
             />
@@ -160,12 +163,15 @@ export function MovePanel({
             Cancel order
           </Button>
         </div>
-        {error ? (
-          <span className="flex items-center gap-1 text-xs text-level1">
-            <ErrorMark className="size-3 shrink-0" />
-            {error}
-          </span>
-        ) : (
+        <LiveSlot>
+          {error && (
+            <span className="flex items-center gap-1 text-xs text-level1">
+              <ErrorMark className="size-3 shrink-0" />
+              <span id={errorId}>{error}</span>
+            </span>
+          )}
+        </LiveSlot>
+        {!error && (
           <span className="text-xs text-level3">
             Was <span className="num text-level1">{shownPrice(spec, was)}</span> ·{' '}
             <span className="num text-level1">

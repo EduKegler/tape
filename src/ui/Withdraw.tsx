@@ -12,6 +12,7 @@ import { shortAddress } from './format'
 import { useNow } from './now'
 import { Button, Dialog, Input, TextLink } from './primitives'
 import { TornEdge } from './TornEdge'
+import { useSlipFeed } from './slip-feed'
 import { useWashing } from './wash'
 import { issueText, sendErrorText, usdc } from './withdraw-text'
 
@@ -199,6 +200,7 @@ function WithdrawForm({
       <Input
         inputRef={amountRef}
         label="Amount (USDC)"
+        required
         name="amount"
         value={text}
         disabled={withdraw.pending}
@@ -239,6 +241,8 @@ function Slip({ account, venue, state }: { account: AccountRef; venue: WithdrawV
   const { amount, before } = state
   const lines = stamps(account, venue, state)
   const lifting = useWashing(state.progress?.stage === 'finalized' ? 1 : 0)
+  const slip = useRef<HTMLElement>(null)
+  useSlipFeed(slip, lines.length)
   const rows: [string, ReactNode, string?][] = [
     ['From', venue.source],
     ['Via', venue.hops.join(', ')],
@@ -258,7 +262,7 @@ function Slip({ account, venue, state }: { account: AccountRef; venue: WithdrawV
   ]
   return (
     <section
-      key={lines.length}
+      ref={slip}
       aria-label="Withdrawal slip"
       data-withdraw-stage={state.stopped ? 'stopped' : (state.progress?.stage ?? (state.sent ? 'pending' : 'draft'))}
       className={`relative bg-surface px-3 pt-3 pb-4 text-sm text-level2 tabular-nums motion-safe:animate-slip-feed ${state.progress?.stage === 'finalized' ? 'wash' : ''} ${lifting ? 'wash-lift' : ''}`}
@@ -343,10 +347,20 @@ function stamps(account: AccountRef, venue: WithdrawVenue, state: SlipState): [s
   return lines
 }
 
-function Stamp({ label, value, children }: { label: string; value?: string; children?: ReactNode }) {
+function Stamp({
+  label,
+  value,
+  live = false,
+  children,
+}: {
+  label: string
+  value?: string
+  live?: boolean
+  children?: ReactNode
+}) {
   return (
     <span className="flex items-baseline justify-between gap-3">
-      <span>{label}</span>
+      <span role={live ? 'status' : undefined}>{label}</span>
       {value && <span className="num text-level2">{value}</span>}
       {children}
     </span>
@@ -357,11 +371,11 @@ function Arrival({ sent, venue, chain }: { sent: SentWithdrawal; venue: Withdraw
   const now = useNow(true)
   const left = sent.nonce + venue.eta * 1000 - now
   return (
-    <span role="status" className="flex flex-col gap-0.5">
+    <span className="flex flex-col gap-0.5">
       {left > 0 ? (
-        <Stamp label="Arrives in" value={countdown(left)} />
+        <Stamp live label="Arrives in" value={countdown(left)} />
       ) : (
-        <Stamp label="Due now, waiting for the ledger" />
+        <Stamp live label="Due now, waiting for the ledger" />
       )}
       <span className="text-xs text-level3">The bridge signs it, then it pays out on {chain}.</span>
     </span>

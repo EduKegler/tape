@@ -4,6 +4,7 @@ import { fakeChains } from './chain'
 import { washedText } from './contrast'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid } from './hyperliquid'
+import { LIVE_REGION } from './live'
 import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
 
@@ -279,6 +280,7 @@ test('a sent deposit lets the trader leave, waits beside Deposit, and Deposit op
     /^Confirmed on Arbitrum Sepolia[\d:]{8}$/,
     /^Credit due in0:\d\dWaiting for Hyperliquid to credit the bridge deposit$/,
   ])
+  await expect(slip.locator(LIVE_REGION).filter({ hasText: /^Credit due in/ })).toHaveText('Credit due in')
   await expect(dialog.getByRole('button', { name: 'Close and keep trading' })).toBeFocused()
   await expectAccessible(page)
 
@@ -442,20 +444,25 @@ test('a sped up deposit follows the new hash to the credit', async ({ page, wall
   const spedUp = `0x${'ef'.repeat(32)}` as const
   wallet.holdSends()
   const { dialog, chains, hyperliquid, amount } = await openDeposit(page)
+  hyperliquid.account.userNonFundingLedgerUpdates = []
   await amount.fill('10')
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
   await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
-  // Hyperliquid's ledger names a bridge deposit by the Arbitrum transaction hash, here the one the chain mined.
-  hyperliquid.account.userNonFundingLedgerUpdates = [
-    { time: RECORDED_AT + 30_000, hash: spedUp, delta: { type: 'deposit', usdc: '10.0' } },
-  ]
   chains.replace(SENT, spedUp, 'repriced')
   wallet.answerSend(SENT)
 
   const slip = dialog.getByRole('region', { name: 'Deposit slip' })
   await expect(slip.getByRole('link', { name: /0xefef…efef \(opens in a new tab\)$/ })).toBeVisible()
+  const answers = slip.getByRole('list', { name: 'Answers' })
+  await expect(answers.getByRole('listitem').last()).toHaveText(/^Credit due in/)
+  await answers.evaluate((element) => element.setAttribute('data-probe', 'kept'))
+  // Hyperliquid's ledger names a bridge deposit by the Arbitrum transaction hash, here the one the chain mined.
+  hyperliquid.account.userNonFundingLedgerUpdates = [
+    { time: RECORDED_AT + 30_000, hash: spedUp, delta: { type: 'deposit', usdc: '10.0' } },
+  ]
   await page.clock.fastForward(5_000)
   await expect(slip.getByRole('status')).toHaveText(/^Credited 10 USDC[\d:]{8}$/)
+  await expect(answers).toHaveAttribute('data-probe', 'kept')
   expect(chains.unanswered()).toEqual([])
 })
 

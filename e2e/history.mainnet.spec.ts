@@ -206,6 +206,7 @@ test('an address in the wrong shape says what shape it needs', async ({ page }) 
   const wallet = page.getByRole('textbox', { name: 'Wallet, for Hyperliquid and Orderly' })
   const dydx = page.getByRole('textbox', { name: 'dYdX address' })
   const read = page.getByRole('button', { name: 'Read history' })
+  await expect(page.locator('form').filter({ has: wallet }).locator('[aria-live="polite"]')).toHaveCount(2)
 
   await wallet.focus()
   await wallet.blur()

@@ -1,5 +1,5 @@
 import type { CommandOutcome, OrderLookup, TradeError } from '@tape/trade/types'
-import { Button } from './primitives'
+import { Button, LiveSlot } from './primitives'
 import { ErrorMark } from './ErrorMark'
 import { describeError, orderResult, readFailure } from './trade-errors'
 import { useWashCount } from './wash'
@@ -32,41 +32,44 @@ export function OrderNote({
   error,
   outcome,
   lookup = null,
+  className = '',
 }: {
   error: TradeError | null
   outcome: CommandOutcome | null
   lookup?: Lookup | null
+  className?: string
 }) {
   const washes = useWashCount(outcome, outcome?.kind === 'placed' && outcome.status === 'filled')
-  if (error) {
-    const { title, detail } = describeError(error)
-    return (
-      <div role="alert" data-trade-error={error.kind} className="flex gap-1.5 text-sm text-level2">
-        <ErrorMark />
-        <div className="flex min-w-0 flex-col gap-0.5">
-          {lookup && <LookupLine lookup={lookup} />}
-          <p className={lookup ? undefined : 'font-medium text-level1'}>
-            <span className="text-err">{orderResult(error)}.</span> {title}
-          </p>
-          {detail && <p className="text-xs break-all text-level3">{detail}</p>}
-        </div>
-      </div>
-    )
-  }
-  if (!outcome) return null
+  const described = error ? describeError(error) : null
   return (
-    <p
-      role="status"
-      aria-live="assertive"
-      data-trade-outcome={outcome.kind}
-      className="relative overflow-hidden rounded-md bg-raised px-2.5 py-2 text-sm font-medium text-level1 tabular-nums"
-    >
-      {washes > 0 && <span key={washes} aria-hidden className="pointer-events-none absolute inset-0 wash" />}
-      <span className="relative">
-        {outcome.kind === 'placed' ? `Order ${outcome.status}. ` : ''}
-        {outcome.detail}
-      </span>
-    </p>
+    <>
+      {error && described && (
+        <div role="alert" data-trade-error={error.kind} className={`flex gap-1.5 text-sm text-level2 ${className}`}>
+          <ErrorMark />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            {lookup && <LookupLine lookup={lookup} />}
+            <p className={lookup ? undefined : 'font-medium text-level1'}>
+              <span className="text-err">{orderResult(error)}.</span> {described.title}
+            </p>
+            {described.detail && <p className="text-xs break-all text-level3">{described.detail}</p>}
+          </div>
+        </div>
+      )}
+      <LiveSlot status assertive className={className}>
+        {!error && outcome && (
+          <p
+            data-trade-outcome={outcome.kind}
+            className="relative overflow-hidden rounded-md bg-raised px-2.5 py-2 text-sm font-medium text-level1 tabular-nums"
+          >
+            {washes > 0 && <span key={washes} aria-hidden className="pointer-events-none absolute inset-0 wash" />}
+            <span className="relative">
+              {outcome.kind === 'placed' ? `Order ${outcome.status}. ` : ''}
+              {outcome.detail}
+            </span>
+          </p>
+        )}
+      </LiveSlot>
+    </>
   )
 }
 

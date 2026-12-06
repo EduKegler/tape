@@ -3,6 +3,7 @@ import type { Network } from '@tape/core/ids'
 import { washedText } from './contrast'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { ACCEPTED, fakeHyperliquid } from './hyperliquid'
+import { LIVE_REGION } from './live'
 import type { ExchangeBody } from './hyperliquid'
 import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
@@ -116,6 +117,7 @@ test(
       /^Taken by Hyperliquid perps[\d:]{8}$/,
       new RegExp(`^Arrives in[45]:\\d\\dThe bridge signs it, then it pays out on ${ARRIVAL[network]}\\.$`),
     ])
+    await expect(slip.locator(LIVE_REGION).filter({ hasText: /^Arrives in/ })).toHaveText('Arrives in')
     const [sent] = withdrawals(hyperliquid.sent) as [ExchangeBody]
     expect(sent.action).toEqual({
       type: 'withdraw3',
@@ -134,6 +136,7 @@ test(
     await expect(trail).toBeVisible()
     await trail.click()
     await expect(answers.first()).toHaveText(/^Taken by Hyperliquid perps/)
+    await slip.evaluate((element) => element.setAttribute('data-probe', 'kept'))
 
     // Hyperliquid's ledger names a finalized withdrawal by its nonce in thousandths, with what it sent after the fee.
     hyperliquid.account.userNonFundingLedgerUpdates = [
@@ -149,6 +152,7 @@ test(
       new RegExp(`^Sent 9 USDC on ${ARRIVAL[network]}[\\d:]{8}$`),
       'Hyperliquid explorer (opens in a new tab)',
     ])
+    await expect(slip).toHaveAttribute('data-probe', 'kept')
     await expect(slip.getByRole('link', { name: 'Hyperliquid explorer' })).toHaveAttribute(
       'href',
       `${EXPLORER[network]}/address/${ACCOUNTS.alice.toLowerCase()}`,
@@ -336,6 +340,8 @@ test(
     const { dialog, amount } = await openWithdraw(page, network)
     await amount.fill('10')
     const release = wallet.holdSign(1)
+    await expect(dialog.getByRole('status')).toHaveCount(1)
+    await expect(dialog.getByRole('status')).toBeEmpty()
     await dialog.getByRole('button', { name: `Withdraw 10 USDC to ${ARRIVAL[network]}` }).click()
     await expect(dialog.getByRole('status')).toHaveText('Confirm in your wallet. Esc stays here until you answer it.')
     await page.keyboard.press('Escape')
