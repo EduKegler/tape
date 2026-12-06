@@ -137,6 +137,7 @@ export function createHub(deps: HubDeps): Hub {
     return state
   }
 
+  const failed = (conn: ConnState) => conn.s === 'backoff' || (conn.s === 'connecting' && conn.attempt > 0)
   const specOf = (key: MarketKey) => venues[splitMarketKey(key).venue].specs.get(key) ?? null
   const unlisted = (key: MarketKey) => venues[splitMarketKey(key).venue].specs.get(key) === null
 
@@ -406,6 +407,7 @@ export function createHub(deps: HubDeps): Hub {
     )
     venueState.conn = state
     if (state.s === 'open' && event.e === 'opened') venueState.lastMessageAt = now
+    if (failed(state)) for (const stream of desiredFor(venue)) market(parseStreamKey(stream).market)
     for (const effect of effects) run(venue, effect)
     if (before !== state.s)
       for (const marketState of markets.values()) if (marketState.venue === venue) touch(marketState)
