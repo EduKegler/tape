@@ -1,6 +1,38 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Locator, Page } from '@playwright/test'
-import { expect, openMarket, panel, settled, test } from './fixtures'
+import { connectPanel, expect, openMarket, panel, settled, test } from './fixtures'
+
+/** The app picks the shortcut from the page's user agent, which need not match the OS running the test. */
+const shortcutOf = async (page: Page) =>
+  (await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.userAgent))) ? 'Meta+k' : 'Control+k'
+
+test('Cmd+K or Ctrl+K focuses the market search from anywhere, and a slash does not', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const shortcut = await shortcutOf(page)
+  const search = page.getByRole('combobox', { name: 'Search markets' })
+  await panel(page, 'Chart').click()
+  await page.keyboard.press('/')
+  await expect(search).not.toBeFocused()
+  await page.keyboard.press(shortcut)
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('')
+
+  const price = panel(page, 'Order ticket').getByRole('textbox', { name: 'Price (USDC)' })
+  await price.focus()
+  await page.keyboard.press(shortcut)
+  await expect(search).toBeFocused()
+})
+
+test('the search shortcut does nothing while a dialog is open', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const shortcut = await shortcutOf(page)
+  await page.getByRole('banner').getByRole('button', { name: 'Connect', exact: true }).press('Enter')
+  await expect(connectPanel(page)).toBeVisible()
+  await page.keyboard.press('/')
+  await page.keyboard.press(shortcut)
+  await expect(page.getByRole('combobox', { name: 'Search markets', includeHidden: true })).not.toBeFocused()
+  await expect(connectPanel(page).locator(':focus')).toHaveCount(1)
+})
 
 test('the ticket has no target under 24 px', async ({ page }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
