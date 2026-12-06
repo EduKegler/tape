@@ -17,7 +17,8 @@ export type LastCommand = {
 
 export function phaseOf(last: LastCommand, placing: boolean, sent: string | null, draft: string): Phase {
   if (placing || last.pending) return 'sending'
-  if (last.command?.kind !== 'place' || last.error?.kind !== 'unknown-outcome') return 'idle'
+  if (last.error?.kind !== 'unknown-outcome') return 'idle'
+  if (last.command?.kind !== 'place' && !last.lookup) return 'idle'
   if (last.lookup?.pending) return 'checking'
   if (sent !== draft) return 'idle'
   const result = last.lookup?.result

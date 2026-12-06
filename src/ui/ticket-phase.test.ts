@@ -31,6 +31,26 @@ describe('ticket phase after a send', () => {
     expect(phaseOf(cancel, false, draft, draft)).toBe('idle')
   })
 
+  it('holds a move with no answer while the venue is asked about the order it carries', () => {
+    const move: LastCommand = {
+      pending: false,
+      command: { kind: 'modify' },
+      error: { kind: 'unknown-outcome' },
+      lookup: { result: null, pending: true },
+    }
+    expect(phaseOf(move, false, draft, draft)).toBe('checking')
+  })
+
+  it('holds a TP/SL write with no answer once the venue has its order', () => {
+    const exits: LastCommand = {
+      pending: false,
+      command: { kind: 'protect' },
+      error: { kind: 'unknown-outcome' },
+      lookup: { result: { kind: 'found', detail: 'x' }, pending: false },
+    }
+    expect(phaseOf(exits, false, draft, draft)).toBe('found')
+  })
+
   it('holds while the venue is being asked', () => {
     expect(phaseOf(timedOutPlace({ result: null, pending: true }), false, draft, draft)).toBe('checking')
   })
