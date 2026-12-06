@@ -2,7 +2,7 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { useLayoutEffect, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 
-type Place = { readonly top: number; readonly right: number }
+type Place = { readonly top: number; readonly right: number; readonly maxWidth: number; readonly bodyMaxHeight: number }
 
 const GAP_PX = 6
 
@@ -12,8 +12,14 @@ const SIZES = {
 } as const
 
 function placeUnder(anchor: HTMLElement): Place {
-  const bottom = (anchor.closest('header') ?? anchor).getBoundingClientRect().bottom
-  return { top: bottom + GAP_PX, right: document.documentElement.clientWidth - anchor.getBoundingClientRect().right }
+  const top = (anchor.closest('header') ?? anchor).getBoundingClientRect().bottom + GAP_PX
+  const anchorRight = anchor.getBoundingClientRect().right
+  return {
+    top,
+    right: document.documentElement.clientWidth - anchorRight,
+    maxWidth: anchorRight - GAP_PX,
+    bodyMaxHeight: document.documentElement.clientHeight - top - GAP_PX,
+  }
 }
 
 export function Popover({
@@ -62,7 +68,7 @@ export function Popover({
         <BaseDialog.Popup
           initialFocus={initialFocus && (() => initialFocus() ?? true)}
           finalFocus={finalFocus && (() => finalFocus() ?? true)}
-          style={place ?? undefined}
+          style={place ? { top: place.top, right: place.right, maxWidth: place.maxWidth } : undefined}
           className={`fixed z-dialog ${look.width} text-sm outline-none`}
         >
           <div
@@ -70,7 +76,11 @@ export function Popover({
             aria-hidden
             className="absolute inset-0 origin-top-left rounded-md border border-rule bg-raised"
           />
-          <div ref={bodyRef} className={`relative ${look.body}`}>
+          <div
+            ref={bodyRef}
+            style={place ? { maxHeight: place.bodyMaxHeight } : undefined}
+            className={`relative overflow-y-auto ${look.body}`}
+          >
             <div data-stagger className={`${look.head} flex items-center justify-between gap-3`}>
               <BaseDialog.Title className={`${look.title} font-semibold text-level1`}>{title}</BaseDialog.Title>
               <BaseDialog.Close

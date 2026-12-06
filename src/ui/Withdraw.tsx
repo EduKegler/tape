@@ -140,7 +140,7 @@ function Withdraw({
             </div>
           </>
         ) : (
-          <div className="grid grid-cols-[minmax(0,1fr)_22rem] gap-4">
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_22rem]">
             <WithdrawForm
               account={account}
               venue={venue}

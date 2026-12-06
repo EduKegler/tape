@@ -30,13 +30,13 @@ export function Anchored({
           collisionAvoidance={{ side: 'shift', align: 'shift' }}
           className="z-dialog"
         >
-          <BasePopover.Popup className="w-md origin-(--transform-origin) rounded-md border border-rule bg-raised text-sm outline-none motion-safe:transition-[opacity,scale] motion-safe:duration-fast motion-safe:ease-out motion-safe:data-ending-style:scale-98 motion-safe:data-ending-style:opacity-0 motion-safe:data-starting-style:scale-96 motion-safe:data-starting-style:opacity-0">
+          <BasePopover.Popup className="w-md max-w-[calc(100vw-1rem)] origin-(--transform-origin) rounded-md border border-rule bg-raised text-sm outline-none motion-safe:transition-[opacity,scale] motion-safe:duration-fast motion-safe:ease-out motion-safe:data-ending-style:scale-98 motion-safe:data-ending-style:opacity-0 motion-safe:data-starting-style:scale-96 motion-safe:data-starting-style:opacity-0">
             <BasePopover.Arrow className="data-[side=top]:-bottom-1.5">
               <svg aria-hidden viewBox="0 0 12 6" className="block h-1.5 w-3">
                 <path d="M0 0 6 6 12 0" className="fill-raised stroke-rule" />
               </svg>
             </BasePopover.Arrow>
-            {children}
+            <div className="max-h-(--available-height) overflow-y-auto">{children}</div>
           </BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>

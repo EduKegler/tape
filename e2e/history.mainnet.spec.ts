@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { expect, expectAccessible, panel, test } from './fixtures'
+import { ZOOMED_IN, boxCut, cutText, sideways } from './reflow'
 
 type Venue = 'hyperliquid' | 'dydx' | 'orderly'
 interface Recording {
@@ -345,4 +346,13 @@ test('the CSV of one day holds that day, under the documented columns', async ({
     expect(line).toContain(',dydx,mainnet,')
     expect(line).toContain(',fill,')
   }
+})
+
+test('at 320 px the period fields and the totals bar are whole', async ({ page }) => {
+  await page.setViewportSize(ZOOMED_IN)
+  await openHistory(page, {})
+  await expect(totals(page).getByRole('button', { name: 'Refresh' })).toBeVisible()
+  expect(await sideways(page)).toBe(0)
+  expect(await boxCut(page.getByRole('group', { name: 'Period' }).getByLabel('To'))).toBe(false)
+  expect(await cutText(totals(page).locator('header'))).toEqual([])
 })

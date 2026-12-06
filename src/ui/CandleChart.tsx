@@ -199,7 +199,7 @@ export function CandleChart({
         />
       }
       lead={
-        <div className="flex items-center gap-5 self-stretch">
+        <div className="flex flex-wrap items-center gap-x-5 self-stretch lg:flex-nowrap">
           <Segmented
             tabs="roomy"
             label="Interval"

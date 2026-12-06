@@ -6,6 +6,7 @@ import { ACCEPTED, fakeHyperliquid } from './hyperliquid'
 import type { ExchangeBody } from './hyperliquid'
 import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
+import { INSIDE, ZOOMED_IN, crossedEdges } from './reflow'
 
 const DIALOG = 'Withdraw USDC from Hyperliquid perps'
 /** Hyperliquid's bridge pays out on Arbitrum, named as wagmi's chain list names it. */
@@ -470,3 +471,19 @@ test(
     expect(texts.filter(({ ratio }) => ratio < 4.5)).toEqual([])
   },
 )
+
+for (const size of [ZOOMED_IN, { width: 640, height: 400 }])
+  test(`at ${size.width}×${size.height} the withdraw dialog fits and its amount and close are reachable`, async ({
+    page,
+    network,
+    wallet: _wallet,
+  }) => {
+    const { dialog, amount } = await openWithdraw(page, network)
+    await settled(page)
+    await page.setViewportSize(size)
+    expect(await crossedEdges(dialog)).toEqual(INSIDE)
+    for (const control of [amount, dialog.getByRole('button', { name: 'Close', exact: true })]) {
+      await control.scrollIntoViewIfNeeded()
+      await expect(control).toBeInViewport()
+    }
+  })

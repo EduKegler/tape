@@ -346,7 +346,7 @@ function Filters({
           ))}
         </Select>
       </label>
-      <div role="group" aria-label="Period" className="flex items-center gap-5">
+      <div role="group" aria-label="Period" className="flex flex-wrap items-center gap-5">
         <div className={PILL_GROUP}>
           {presets(now).map((preset) => (
             <Button

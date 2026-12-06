@@ -61,7 +61,7 @@ function Market() {
       {unlisted ? (
         <Unlisted venue={venue} base={base} />
       ) : (
-        <main className="grid flex-1 gap-2.5 p-2.5 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_18.25rem_16.5rem_22rem] lg:grid-rows-[minmax(0,1fr)_13rem_12rem] wide:grid-cols-[minmax(0,1fr)_19.75rem_16.5rem_22rem] wide:grid-rows-[minmax(0,1fr)_13rem_13rem]">
+        <main className="grid flex-1 grid-cols-[minmax(0,1fr)] gap-2.5 p-2.5 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_18.25rem_16.5rem_22rem] lg:grid-rows-[minmax(0,1fr)_13rem_12rem] wide:grid-cols-[minmax(0,1fr)_19.75rem_16.5rem_22rem] wide:grid-rows-[minmax(0,1fr)_13rem_13rem]">
           <h1 className="sr-only">
             {base} order book on {VENUES[venue].label}
           </h1>

@@ -71,11 +71,11 @@ export function Dialog({
           ref={popupRef}
           initialFocus={initialFocus && (() => initialFocus.current)}
           finalFocus={finalFocus && (() => finalFocus() ?? true)}
-          className={`fixed top-1/2 left-1/2 z-dialog max-h-[90vh] ${widths[width]} -translate-1/2 overflow-auto rounded-sm border border-rule bg-raised text-sm motion-safe:animate-fade-in ${
+          className={`fixed top-1/2 left-1/2 z-dialog max-h-[90vh] ${widths[width]} max-w-[calc(100vw-1rem)] -translate-1/2 overflow-auto rounded-sm border border-rule bg-raised text-sm motion-safe:animate-fade-in ${
             well === undefined
               ? 'flex flex-col gap-3 p-4'
               : beside
-                ? 'grid grid-cols-[minmax(0,1fr)_25rem]'
+                ? 'flex flex-col md:grid md:grid-cols-[minmax(0,1fr)_25rem]'
                 : 'flex flex-col'
           }`}
         >
@@ -87,13 +87,13 @@ export function Dialog({
             </>
           ) : (
             <>
-              <div className={`flex min-w-0 flex-col gap-4 p-5 ${beside ? 'min-h-120' : 'order-2 pt-4'}`}>
+              <div className={`flex min-w-0 flex-col gap-4 p-5 ${beside ? 'md:min-h-120' : 'order-2 pt-4'}`}>
                 {head}
                 {note}
                 {children}
               </div>
               <div
-                className={`flex flex-col justify-end overflow-hidden bg-inset px-5 pt-8 ${beside ? 'border-l border-rule' : ''}`}
+                className={`flex flex-col justify-end overflow-hidden bg-inset px-5 pt-8 ${beside ? 'md:border-l md:border-rule' : ''}`}
               >
                 {well}
               </div>
