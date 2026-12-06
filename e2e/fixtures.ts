@@ -117,11 +117,13 @@ export function deferred<T>() {
 
 const BLOCKING_IMPACT = new Set(['serious', 'critical'])
 
-export async function expectAccessible(page: Page) {
+/** `waive` names axe rules a library breaks on purpose; each caller says which library and why. */
+export async function expectAccessible(page: Page, { waive = [] }: { waive?: readonly string[] } = {}) {
   // Base UI keeps focus in order around a non-modal popup with focusable spans it hides from screen readers.
   const { violations } = await new AxeBuilder({ page })
     .exclude('canvas')
     .exclude('[data-base-ui-focus-guard]')
+    .disableRules([...waive])
     .analyze()
   const blocking = violations
     .filter((violation) => BLOCKING_IMPACT.has(violation.impact ?? ''))

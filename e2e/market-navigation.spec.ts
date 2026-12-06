@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Route } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
-import { expect, expectAccessible, openMarket, panel, rowPrices, test } from './fixtures'
+import { expect, expectAccessible, openMarket, panel, rowPrices, settled, test } from './fixtures'
 
 const TITLE_SUFFIX: Record<Network, string> = { mainnet: '', testnet: ' testnet' }
 const BINANCE_YELLOW_AT_10_PERCENT_OVER_GRAPHITE = 'rgb(40, 36, 20)'
@@ -89,6 +89,26 @@ test('the venues table marks the venues where Tape does not show the market', as
     await expect(venues.getByRole('row', { name: new RegExp(`^${venue}`) })).toContainText('Not shown')
   await venues.getByRole('row', { name: /^Binance/ }).click()
   await expect(page).toHaveURL(/\/hyperliquid\/kPEPE/)
+})
+
+test('the header search opens a market picked with the pointer', async ({ page, network }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=5m')
+  const search = page.getByRole('combobox', { name: 'Search markets' })
+  await search.pressSequentially('eth')
+  const eth = page.getByRole('listbox').getByRole('option', { name: 'ETH', exact: true })
+  await expect(eth).toBeVisible()
+  await settled(page)
+  // Base UI 1.9.0 sets aria-hidden on the page outside an open combobox whose input sits outside its popup, without
+  // inert (github.com/mui/base-ui/issues/6386). Tab closes the list before focus can land there.
+  await expectAccessible(page, { waive: ['aria-hidden-focus'] })
+
+  await eth.click()
+  await expect(page).toHaveURL(/\/hyperliquid\/ETH\?interval=5m$/)
+  await expect(page).toHaveTitle(`ETH on Hyperliquid · Live order book · Tape${TITLE_SUFFIX[network]}`)
+  await expect(search).toHaveValue('')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await settled(page)
+  await expectAccessible(page)
 })
 
 test('the header search filters markets as you type and opens one by keyboard', async ({ page, network }) => {
