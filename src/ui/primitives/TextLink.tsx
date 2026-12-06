@@ -6,6 +6,7 @@ export function TextLink({ href, newTab = false, children }: { href: string; new
   return (
     <a href={href} target={newTab ? '_blank' : undefined} rel={newTab ? 'noreferrer' : undefined} className={LINK_LOOK}>
       {children}
+      {newTab && <span className="sr-only"> (opens in a new tab)</span>}
     </a>
   )
 }

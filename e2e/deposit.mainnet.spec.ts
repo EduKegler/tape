@@ -114,7 +114,7 @@ test('a CCTP deposit Circle has not forwarded after half an hour says to check m
 
   const slip = dialog.getByRole('region', { name: 'Deposit slip' })
   await expect(slip.getByRole('alert')).toHaveText(
-    `Check manually. Circle has not completed the forward after 30 minOpen the Circle message, or give support the source transaction hash:${hash}`,
+    `Check manually. Circle has not completed the forward after 30 minOpen the Circle message (opens in a new tab), or give support the source transaction hash:${hash}`,
   )
   await expect(slip.getByRole('link', { name: 'Circle message' })).toHaveAttribute(
     'href',
