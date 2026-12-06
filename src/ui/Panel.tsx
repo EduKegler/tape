@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react'
 import { RadioGroup } from './primitives'
 
@@ -14,20 +14,47 @@ const STEPS: Record<string, (at: number, last: number) => number> = {
 export function useRowKeys() {
   const [inside, setInside] = useState(false)
   const last = useRef<HTMLElement | null>(null)
+  const place = useRef(0)
+  const watch = useRef<MutationObserver | null>(null)
+  const stopWatching = () => {
+    watch.current?.disconnect()
+    watch.current = null
+  }
+  useEffect(() => stopWatching, [])
+  const keepFocus = (list: HTMLElement) => {
+    if (last.current?.isConnected || (document.activeElement && document.activeElement !== document.body)) return
+    const rows = rowsIn(list)
+    const next = rows[Math.min(place.current, rows.length - 1)]
+    if (next) {
+      next.focus({ preventScroll: true })
+      return
+    }
+    stopWatching()
+    setInside(false)
+    list.focus({ preventScroll: true })
+  }
   return {
     tabIndex: inside ? -1 : 0,
     onFocus: (event: FocusEvent<HTMLElement>) => {
-      if (event.target !== event.currentTarget) {
+      const list = event.currentTarget
+      if (event.target !== list) {
         last.current = event.target
+        place.current = Math.max(rowsIn(list).indexOf(event.target), 0)
+        if (!watch.current) {
+          watch.current = new MutationObserver(() => keepFocus(list))
+          watch.current.observe(list, { childList: true, subtree: true })
+        }
         setInside(true)
         return
       }
-      const rows = rowsIn(event.currentTarget)
+      const rows = rowsIn(list)
       const back = last.current && rows.includes(last.current) ? last.current : rows[0]
       back?.focus()
     },
     onBlur: (event: FocusEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setInside(false)
+      if (event.currentTarget.contains(event.relatedTarget)) return
+      stopWatching()
+      setInside(false)
     },
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       const step = STEPS[event.key]
