@@ -28,7 +28,7 @@ import { ConfirmAction } from './ConfirmAction'
 import { useFocusFallback } from './focus-fallback'
 import { PositionPanel } from './PositionPanel'
 import type { PositionTab } from './PositionPanel'
-import { Anchored, AnchoredHead, Button, InlineInput, NoData, Table } from './primitives'
+import { Anchored, AnchoredHead, Button, InlineInput, LiveSlot, NoData, Table } from './primitives'
 import type { Column } from './primitives'
 import { specsQuery } from './queries'
 import { domainOf } from './ruler-layout'
@@ -392,12 +392,14 @@ function LeverageControl({ current, onSet }: { current: string; onSet: (n: numbe
         aria-describedby={error ? `${id}-error` : undefined}
         className="w-10"
       />
-      {error && (
-        <span id={`${id}-error`} className="flex items-center gap-1 text-level1">
-          <ErrorMark className="size-3.5 shrink-0" />
-          {error}
-        </span>
-      )}
+      <LiveSlot>
+        {error && (
+          <span id={`${id}-error`} className="flex items-center gap-1 text-level1">
+            <ErrorMark className="size-3.5 shrink-0" />
+            {error}
+          </span>
+        )}
+      </LiveSlot>
       <Button look="secondary" size="sm" type="submit" disabled={!value || Boolean(error)}>
         Set
       </Button>

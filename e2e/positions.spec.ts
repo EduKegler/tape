@@ -139,7 +139,11 @@ test(
     await settled(page)
     await expectAccessible(page)
 
-    await ruler.getByRole('textbox', { name: 'Take profit price' }).fill('84000')
+    const takeProfit = ruler.getByRole('textbox', { name: 'Take profit price' })
+    await takeProfit.fill('abc')
+    await expect(takeProfit).toHaveAttribute('aria-invalid', 'true')
+    await expect(takeProfit).toHaveAccessibleDescription(/\S/)
+    await takeProfit.fill('84000')
     // 20x on 0.01 at 80,000 puts 40 USDC of margin up, so 4,000 up on 0.01 earns 40 USDC, 100% of it.
     await expect(ruler.getByRole('textbox', { name: 'Take profit return on margin' })).toHaveValue('100')
     await expect(ruler.getByText('Profit +40.00 USDC')).toBeVisible()
@@ -677,7 +681,11 @@ test(
     const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
     await expect(move.getByText('Hyperliquid moves it in place')).toBeVisible()
     await expect(move.getByRole('button', { name: 'Move order' })).toBeDisabled()
-    await move.getByRole('textbox', { name: 'Price', exact: true }).fill('70500')
+    const price = move.getByRole('textbox', { name: 'Price', exact: true })
+    await price.fill('abc')
+    await expect(price).toHaveAttribute('aria-invalid', 'true')
+    await expect(price).toHaveAccessibleDescription(/\S/)
+    await price.fill('70500')
     await move.getByRole('button', { name: 'Move to 70,500' }).click()
     await expect.poll(() => writes(hyperliquid.sent).length).toBe(1)
     expect(writes(hyperliquid.sent)[0]?.action).toMatchObject({

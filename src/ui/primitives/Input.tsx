@@ -54,10 +54,7 @@ export function Input({
           </span>
         )}
       </div>
-      <div
-        aria-live={props.warning === undefined ? undefined : 'polite'}
-        className={props.messageLine ? 'h-4.5 leading-4.5' : 'contents'}
-      >
+      <div aria-live="polite" className={props.messageLine ? 'h-4.5 leading-4.5' : 'empty:sr-only'}>
         {props.error ? (
           <span className="flex gap-1.5">
             <ErrorMark />

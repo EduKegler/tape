@@ -11,7 +11,7 @@ import type { ExitWish } from '@tape/trade/protect'
 import type { AccountRef, Capabilities, OpenOrder, OrderExit, Position } from '@tape/trade/types'
 import { useTradeCommands } from '#/trade/hooks'
 import { Segmented } from './Panel'
-import { Button, UnitInput } from './primitives'
+import { Button, LiveSlot, UnitInput } from './primitives'
 import { Ruler } from './Ruler'
 import type { RulerHandle } from './Ruler'
 import { domainOf } from './ruler-layout'
@@ -111,6 +111,7 @@ function Protect(ctx: Ctx & { readonly touch: Touch | null }) {
   const { position, spec, caps, orders, touch } = ctx
   const { run, last, inFlight } = useTradeCommands(ctx.account)
   const scene = useScene(ctx, touch)
+  const messageId = useId()
   const armed = {
     tp: armedLeg(orders, spec.venueSymbol, 'tp', caps),
     sl: armedLeg(orders, spec.venueSymbol, 'sl', caps),
@@ -216,6 +217,7 @@ function Protect(ctx: Ctx & { readonly touch: Touch | null }) {
           const pnl = price === null ? null : pnlAt(position, price)
           const check = checks[leg]
           const standing = armed[leg]
+          const errorId = `${messageId}-${leg}`
           return (
             <div key={leg} className="flex flex-col gap-1">
               <div className="flex items-center">
@@ -227,6 +229,7 @@ function Protect(ctx: Ctx & { readonly touch: Touch | null }) {
                     placeholder="Price"
                     value={draft[leg]}
                     aria-invalid={Boolean(check.error)}
+                    aria-describedby={check.error || check.warning ? errorId : undefined}
                     onChange={(event) => setPrice(leg, event.target.value.trim())}
                     className="flex-1"
                   />
@@ -245,14 +248,19 @@ function Protect(ctx: Ctx & { readonly touch: Touch | null }) {
               <div className="flex text-xs text-level3">
                 <span className="w-22.5 shrink-0" />
                 <div className="flex flex-1 justify-between gap-2">
-                  {check.error ? (
-                    <span className="flex items-center gap-1 text-level1">
-                      <ErrorMark className="size-3 shrink-0" />
-                      {check.error}
-                    </span>
-                  ) : check.warning ? (
-                    <span className="text-warn">{check.warning}</span>
-                  ) : (
+                  <LiveSlot>
+                    {check.error ? (
+                      <span id={errorId} className="flex items-center gap-1 text-level1">
+                        <ErrorMark className="size-3 shrink-0" />
+                        {check.error}
+                      </span>
+                    ) : check.warning ? (
+                      <span id={errorId} className="text-warn">
+                        {check.warning}
+                      </span>
+                    ) : null}
+                  </LiveSlot>
+                  {!check.error && !check.warning && (
                     <span>
                       {leg === 'tp' ? 'Profit ' : 'Loss '}
                       <span className={`num ${tone(pnl)}`}>
@@ -453,12 +461,15 @@ function Close(ctx: Ctx & { readonly touch: Touch | null }) {
             />
           )}
         </div>
-        {error ? (
-          <span className="flex items-center gap-1 text-xs text-level1">
-            <ErrorMark className="size-3 shrink-0" />
-            <span id={errorId}>{error}</span>
-          </span>
-        ) : (
+        <LiveSlot>
+          {error && (
+            <span className="flex items-center gap-1 text-xs text-level1">
+              <ErrorMark className="size-3 shrink-0" />
+              <span id={errorId}>{error}</span>
+            </span>
+          )}
+        </LiveSlot>
+        {!error && (
           <span className="text-xs text-level3">
             {how === 'market'
               ? `Slippage up to ${slippage / 100}% · `
