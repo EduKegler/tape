@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { Link } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-store'
@@ -187,6 +187,8 @@ function TicketForm({
   const [kind, setKind] = useState<Kind>('limit')
   const [refusal, setRefusal] = useState<{ readonly draft: string; readonly detail: string } | null>(null)
   const reduceOnlyOutsideTrailing = useRef(false)
+  const fieldsRef = useRef<HTMLFieldSetElement>(null)
+  const submitRef = useRef<HTMLButtonElement>(null)
   const [protect, setProtect] = useState(false)
   const touch = useFrame(
     { kind: 'book', market: spec.key, group },
@@ -244,6 +246,7 @@ function TicketForm({
         return
       }
       if (!run({ kind: 'place', intent: result.intent })) return
+      if (fieldsRef.current?.contains(document.activeElement)) submitRef.current?.focus()
       setRefusal(null)
       markSent(accountKey(ref), draftOf(value))
     },
@@ -290,6 +293,7 @@ function TicketForm({
       }}
     >
       <fieldset
+        ref={fieldsRef}
         disabled={placing || here.pending}
         className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
       >
@@ -686,6 +690,7 @@ function TicketForm({
                 {refusal && refusal.draft === draftOf(values) && <RefusalNote detail={refusal.detail} />}
                 {here.command && <OrderNote error={here.error} outcome={here.outcome} lookup={here.lookup} />}
                 <SubmitArea
+                  submitRef={submitRef}
                   summary={summary}
                   session={session}
                   side={side}
@@ -778,6 +783,7 @@ function invalidFields(meta: Record<string, { readonly errors?: readonly unknown
 }
 
 function SubmitArea({
+  submitRef,
   session,
   side,
   base,
@@ -787,6 +793,7 @@ function SubmitArea({
   summary,
   onAskAgain,
 }: {
+  submitRef: RefObject<HTMLButtonElement | null>
   summary: string
   session: SendingSession
   side: Side
@@ -811,17 +818,34 @@ function SubmitArea({
         </p>
       )}
       {phase === 'unanswered' ? (
-        <Button look="secondary" size="lg" type="button" disabled={!onAskAgain} onClick={onAskAgain ?? undefined}>
+        <Button
+          look="secondary"
+          size="lg"
+          type="button"
+          focusableWhenDisabled
+          disabled={!onAskAgain}
+          onClick={onAskAgain ?? undefined}
+        >
           Ask again
         </Button>
       ) : phase === 'resend' ? (
-        <Button look="secondary" size="lg" type="submit" disabled={!canSubmit} aria-describedby={why}>
+        <Button
+          ref={submitRef}
+          look="secondary"
+          size="lg"
+          type="submit"
+          focusableWhenDisabled
+          disabled={!canSubmit}
+          aria-describedby={why}
+        >
           Send again: {label}
         </Button>
       ) : (
         <Button
+          ref={submitRef}
           look={side === 'buy' ? 'buy' : 'sell'}
           type="submit"
+          focusableWhenDisabled
           disabled={!canSubmit || HOLDS.has(phase)}
           aria-describedby={described}
           className="flex flex-col items-center justify-center gap-1"

@@ -33,13 +33,27 @@ export function HeldSendButton({
 }) {
   if (phase === 'unanswered')
     return (
-      <Button look="secondary" size="tall" className="w-full" disabled={!onAskAgain} onClick={onAskAgain ?? undefined}>
+      <Button
+        look="secondary"
+        size="tall"
+        className="w-full"
+        focusableWhenDisabled
+        disabled={!onAskAgain}
+        onClick={onAskAgain ?? undefined}
+      >
         Ask again
       </Button>
     )
   if (phase === 'resend')
     return (
-      <Button look="secondary" size="tall" className="w-full" disabled={disabled} onClick={onSend}>
+      <Button
+        look="secondary"
+        size="tall"
+        className="w-full"
+        focusableWhenDisabled
+        disabled={disabled}
+        onClick={onSend}
+      >
         Send again: {label}
       </Button>
     )
@@ -48,6 +62,7 @@ export function HeldSendButton({
       look={look}
       size="tall"
       className="w-full"
+      focusableWhenDisabled
       disabled={disabled || HOLDS.has(phase)}
       onClick={() => {
         if (!HOLDS.has(phase)) onSend()

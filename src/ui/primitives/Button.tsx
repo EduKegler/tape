@@ -3,16 +3,17 @@ import type { ComponentProps } from 'react'
 
 const classes = {
   primary:
-    'rounded-md bg-ink font-medium text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule',
+    'rounded-md bg-ink font-medium text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule aria-disabled:bg-raised aria-disabled:text-level2 aria-disabled:inset-ring aria-disabled:inset-ring-rule',
   secondary:
-    'rounded-md bg-raised font-medium text-level1 hover:bg-level1/12 disabled:opacity-40 data-popup-open:bg-level1/12',
-  outline: 'rounded-md border border-rule font-medium text-level2 hover:text-level1 disabled:opacity-40',
+    'rounded-md bg-raised font-medium text-level1 hover:bg-level1/12 disabled:opacity-40 aria-disabled:opacity-40 data-popup-open:bg-level1/12',
+  outline:
+    'rounded-md border border-rule font-medium text-level2 hover:text-level1 disabled:opacity-40 aria-disabled:opacity-40',
   'secondary-raised': 'rounded-md bg-option font-medium text-level1 hover:bg-option-hover disabled:opacity-40',
-  buy: 'min-h-11 rounded-md bg-bid py-1.5 text-lg font-semibold text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule',
-  sell: 'min-h-11 rounded-md bg-ask py-1.5 text-lg font-semibold text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule',
-  bid: 'rounded-md bg-bid font-medium text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule',
-  ask: 'rounded-md bg-ask font-medium text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule',
-  quiet: 'text-level3 hover:text-level1 disabled:opacity-40',
+  buy: 'min-h-11 rounded-md bg-bid py-1.5 text-lg font-semibold text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule aria-disabled:bg-raised aria-disabled:text-level2 aria-disabled:inset-ring aria-disabled:inset-ring-rule',
+  sell: 'min-h-11 rounded-md bg-ask py-1.5 text-lg font-semibold text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule aria-disabled:bg-raised aria-disabled:text-level2 aria-disabled:inset-ring aria-disabled:inset-ring-rule',
+  bid: 'rounded-md bg-bid font-medium text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule aria-disabled:bg-raised aria-disabled:text-level2 aria-disabled:inset-ring aria-disabled:inset-ring-rule',
+  ask: 'rounded-md bg-ask font-medium text-ink-contrast disabled:bg-raised disabled:text-level2 disabled:inset-ring disabled:inset-ring-rule aria-disabled:bg-raised aria-disabled:text-level2 aria-disabled:inset-ring aria-disabled:inset-ring-rule',
+  quiet: 'text-level3 hover:text-level1 disabled:opacity-40 aria-disabled:opacity-40',
   action: 'text-sm font-medium text-level1 hover:text-level2 disabled:opacity-40',
   inline: 'font-medium text-level1 hover:text-level2 disabled:opacity-40',
   link: 'text-level1 underline underline-offset-2 disabled:opacity-40',
@@ -45,13 +46,14 @@ export function Button({
   look,
   size,
   className,
+  focusableWhenDisabled,
   ...props
-}: Omit<ComponentProps<'button'>, 'className'> & Look & { className?: string }) {
+}: Omit<ComponentProps<'button'>, 'className'> & Look & { className?: string; focusableWhenDisabled?: boolean }) {
   const own = size ? `${classes[look]} ${sizes[size]}` : classes[look]
   const all = className ? `${own} ${className}` : own
   return look === 'row' ? (
     <button type="button" {...props} className={all} />
   ) : (
-    <BaseButton {...props} className={all} />
+    <BaseButton {...props} focusableWhenDisabled={focusableWhenDisabled} className={all} />
   )
 }
