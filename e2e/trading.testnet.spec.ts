@@ -34,6 +34,8 @@ async function enable(page: Page) {
 
 const orders = (sent: readonly ExchangeBody[]) => sent.filter((body) => body.action.type === 'order')
 
+const restingOrders = (oid: number) => (body: ExchangeBody) => (body.action.type === 'order' ? resting(oid) : ACCEPTED)
+
 async function shownOnTicket(ticket: Locator) {
   return {
     buy:
@@ -785,6 +787,35 @@ test('a timed out order still shows its unknown outcome after a market switch, a
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC', exact: true })).toHaveCount(0)
   expect(orders(hyperliquid.sent)).toHaveLength(1)
   expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
+})
+
+test('an order refused because the trading key expired keeps the draft through enabling trading again', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, ticket } = await enable(page)
+  // Hyperliquid refuses an order signed by an agent it no longer holds, naming the wallet that does not exist.
+  hyperliquid.exchange = () => ({
+    json: { status: 'err', response: 'User or API Wallet 0x0000000000000000000000000000000000000001 does not exist.' },
+  })
+  const price = ticket.getByRole('textbox', { name: 'Price (USDC)' })
+  const size = ticket.getByRole('textbox', { name: 'Size (BTC)' })
+  await price.fill('70000')
+  await size.fill('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+
+  const enableAgain = ticket.getByRole('button', { name: 'Enable trading' })
+  await expect(enableAgain).toBeVisible()
+  await expect(price).toHaveValue('70000')
+  await expect(size).toHaveValue('0.002')
+
+  hyperliquid.exchange = restingOrders(9)
+  await enableAgain.click()
+  await expect(enableAgain).toHaveCount(0)
+  await expect(price).toHaveValue('70000')
+  await expect(size).toHaveValue('0.002')
+  await ticket.getByRole('button', { name: 'Buy / Long BTC' }).click()
+  await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 9')
 })
 
 test('a rejected order says so beside the submit button, with the venue words', async ({ page, wallet: _wallet }) => {
