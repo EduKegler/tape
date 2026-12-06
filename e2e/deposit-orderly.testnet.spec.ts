@@ -145,6 +145,32 @@ test('the wallet is asked for the deposit only once the chain confirms the appro
   expect(chains.unanswered()).toEqual([])
 })
 
+test('the deposit after an approval pays the LayerZero fee quoted once the approval lands', async ({
+  page,
+  wallet,
+}) => {
+  const approval = `0x${'a1'.repeat(32)}` as const
+  wallet.holdSends()
+  const { dialog, chains, amount } = await openDeposit(page, true)
+  await amount.fill('10')
+  await expect(dialog.locator('dt:text-is("Fee") + dd')).toHaveText('0.0001 ETH to LayerZero')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
+  chains.depositFee(3n * 10n ** 14n)
+  chains.mine(approval)
+  wallet.answerSend(approval)
+  await page.clock.fastForward(5_000)
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+
+  // The fee rose to 3 × 10^14 wei while the approval waited, and the call pays it with a fifth more.
+  await expect.poll(() => wallet.askedFor('send').map((asked) => asked.tx.value)).toEqual([0n, 36n * 10n ** 13n])
+  wallet.rejectSend()
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'You declined the deposit in the wallet. The approval went through, so the next try asks for the deposit only.',
+  )
+  expect(chains.unanswered()).toEqual([])
+})
+
 test('a deposit declined after the approval went through pays the LayerZero fee and asks for the deposit only next time', async ({
   page,
   wallet,
@@ -172,14 +198,14 @@ test('a deposit declined after the approval went through pays the LayerZero fee 
       value: 0n,
       chainId: ARBITRUM_SEPOLIA,
     },
-    // getDepositFee answers 10^14 wei, the 0.0001 ETH the form shows as the LayerZero fee.
-    { to: VAULT, data: vaultDeposit(10_000_000n), value: 10n ** 14n, chainId: ARBITRUM_SEPOLIA },
+    // getDepositFee answers 10^14 wei, the 0.0001 ETH the form shows as the LayerZero fee, and the call pays a fifth more.
+    { to: VAULT, data: vaultDeposit(10_000_000n), value: 12n * 10n ** 13n, chainId: ARBITRUM_SEPOLIA },
   ])
 
   await expect(dialog.locator('dt:text-is("Wallet asks") + dd')).toHaveText('Once, for the deposit')
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
   await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
-  expect(wallet.askedFor('send').map((asked) => asked.tx.to)).toEqual([USDC, VAULT, VAULT])
+  await expect.poll(() => wallet.askedFor('send').map((asked) => asked.tx.to)).toEqual([USDC, VAULT, VAULT])
   wallet.rejectSend()
   await expect(dialog.getByRole('alert')).toHaveText('You declined in the wallet. Nothing was sent.')
   expect(chains.unanswered()).toEqual([])

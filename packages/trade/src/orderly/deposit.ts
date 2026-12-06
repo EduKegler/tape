@@ -53,6 +53,12 @@ const vault = parseAbi([
   'function tokenAddress2DepositLimit(address token) view returns (uint256)',
 ])
 
+/**
+ * Orderly's CrossChainRelay reverts the whole deposit when the value falls short of the LayerZero fee at inclusion,
+ * and refunds the sender whatever it pays over. So the call carries a fifth more than the quote, rounded up.
+ */
+const withHeadroom = (fee: bigint) => (fee * 6n + 4n) / 5n
+
 const depositData = (owner: Address, brokerId: string, amount: bigint) => ({
   accountId: accountId(owner, brokerId),
   brokerHash: keccak256(stringToBytes(brokerId)),
@@ -174,7 +180,7 @@ const route =
     },
     calls: (owner, amount, terms, allowance) => [
       ...(allowance < amount ? [approveCall(token, to, amount)] : []),
-      vaultDeposit(to, owner, brokerId, amount, terms.message?.wei ?? 0n),
+      vaultDeposit(to, owner, brokerId, amount, withHeadroom(terms.message?.wei ?? 0n)),
     ],
     progress: (io, sent) => progress(network, brokerId, io, sent),
   })

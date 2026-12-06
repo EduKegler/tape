@@ -43,7 +43,7 @@ export interface ProgressIo {
 /** What the route charges and whether the venue takes the deposit, read before the wallet signs. */
 export interface DepositTerms {
   readonly fee: DepositFee
-  /** Native wei the deposit call carries to pay the messenger that crosses chains. */
+  /** The messenger's quoted fee, in native wei, for crossing chains. The deposit call may carry more, which the messenger refunds. */
   readonly message: { readonly via: string; readonly wei: bigint } | null
   readonly refusal: DepositRefusal | null
 }
@@ -134,6 +134,8 @@ export interface DepositReadings {
   readonly terms: DepositTerms | null
   /** Wei for every call, at the chain's max fee per gas, plus the L1 data fee where the chain charges one. */
   readonly gasCost: bigint | null
+  /** Native wei the calls carry, such as the messenger's fee. */
+  readonly value: bigint | null
   /** The revert reason the chain gives when it simulates the first call. Null when it passes or is unknown. */
   readonly rejected: string | null
 }
@@ -163,7 +165,7 @@ export function depositIssues(route: DepositRoute, amount: bigint, readings: Dep
   if (readings.terms?.refusal) issues.push(readings.terms.refusal)
   if (readings.usdc !== null && readings.usdc < amount)
     issues.push({ kind: 'insufficient-usdc', balance: readings.usdc })
-  const native = readings.gasCost === null ? null : readings.gasCost + (readings.terms?.message?.wei ?? 0n)
+  const native = readings.gasCost === null || readings.value === null ? null : readings.gasCost + readings.value
   if (readings.native !== null && native !== null && readings.native < native)
     issues.push({ kind: 'insufficient-gas', need: native, have: readings.native })
   if (readings.code && readings.code !== '0x' && !readings.code.startsWith('0xef0100'))
