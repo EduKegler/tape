@@ -5,6 +5,7 @@ import type { Px, Qty, Scale } from '@tape/core/fixed'
 import type { Network } from '@tape/core/ids'
 import { alreadyGone, canceled, onMarket } from '../cancel-all'
 import { closeEach } from '../close-all'
+import { amount, plain, subtract } from '../money'
 import { EXIT_NAMES, capitalized, exitDetail, notePrice } from '../protect'
 import { checkPrice, checkSize, midPrice, worstPrice } from '../intent'
 import { lookupSummary } from '../scale-order'
@@ -456,7 +457,9 @@ const IndexerOrder = z.object({
   clobPairId: z.string(),
   ticker: z.string(),
   side: z.string(),
+  /** The size the order was placed with. What already executed is `totalFilled` (docs.dydx.xyz order_response_object). */
   size: z.string(),
+  totalFilled: z.string(),
   price: z.string(),
   type: z.string(),
   reduceOnly: z.boolean(),
@@ -517,7 +520,7 @@ const openOrderOf = (order: IndexerOrder): OpenOrder => ({
   side: order.side === 'BUY' ? 'buy' : 'sell',
   kind: order.type,
   px: toDecimal(order.triggerPrice ?? order.price),
-  size: toDecimal(order.size),
+  size: plain(subtract(amount(order.size), amount(order.totalFilled))),
   reduceOnly: order.reduceOnly,
   placedAt: order.updatedAt ? Date.parse(order.updatedAt) : 0,
   cancelable: true,
