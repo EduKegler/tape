@@ -389,7 +389,7 @@ Connecting a wallet is the trader's own act, done about once a session, so the s
 - **Choose:** the other rows step out, the chosen wallet's icon moves from its row into the handshake, and the panel's height follows the view.
 - **Wait:** the feed's holes light one after another from Tape toward the wallet, a 960ms loop, while the clock counts tenths. It is Tape's only loop, and it stops when the wallet answers.
 - **Refused:** the holes unwind toward Tape in coral, and the drawn mark pops onto the line.
-- **QR:** the modules appear from the center out within 300ms, and a scan line sweeps the code while Tape waits for the phone. The scan line and the light on a row are Tape's only gradients.
+- **QR:** the modules appear from the center out within 300ms, and a scan line sweeps down the code and back once, then rests at the top while Tape waits for the phone. The scan line and the light on a row are Tape's only gradients.
 - **Connected:** the holes fill with the accent and the wallet's icon plays the wash. Then the panel shrinks into the address chip, the address settles left to right in about 350ms like a ticker on a print, and the chip plays the wash. The ticket's submit wipes from Connect wallet to what comes next.
 - **Close:** the panel shrinks back into the button it came from in 300ms.
 - Under reduced motion the panel and its views only fade, the feed holds still, nothing moves or staggers, and the chip shows the still wash.
