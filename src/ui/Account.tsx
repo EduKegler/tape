@@ -25,6 +25,7 @@ import { HistoryLink } from './HistoryLink'
 import { MovePanel } from './MovePanel'
 import { Panel, Segmented } from './Panel'
 import { ConfirmAction } from './ConfirmAction'
+import { useFocusFallback } from './focus-fallback'
 import { PositionPanel } from './PositionPanel'
 import type { PositionTab } from './PositionPanel'
 import { Anchored, AnchoredHead, Button, InlineInput, NoData, Table } from './primitives'
@@ -122,8 +123,9 @@ function AccountBody({
   }
   const toggle = (next: Exclude<Open, null>) => (opening: boolean) => setOpen(opening ? next : null)
   const caps = capabilities
+  const keepFocusIn = useFocusFallback()
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={keepFocusIn} className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-5 border-b border-rule px-3 text-sm">
         <Segmented
           tabs="roomy"
@@ -664,7 +666,7 @@ function Orders({
               </Anchored>
             ) : null}
             {order.cancelable && (
-              <Button look="quiet" disabled={busy(order)} onClick={() => onCancel(order)}>
+              <Button look="quiet" focusableWhenDisabled disabled={busy(order)} onClick={() => onCancel(order)}>
                 Cancel
               </Button>
             )}

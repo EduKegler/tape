@@ -1,7 +1,49 @@
 import type { Page } from '@playwright/test'
 import { connectWallet, deferred, expect, openMarket, panel, test } from './fixtures'
-import { fakeHyperliquid, resting } from './hyperliquid'
+import { ACCEPTED, fakeHyperliquid, replyOf, resting } from './hyperliquid'
 import type { Answer } from './hyperliquid'
+
+const position = (coin: string, szi: string, entryPx: string, positionValue: string) => ({
+  type: 'oneWay',
+  position: {
+    coin,
+    szi,
+    entryPx,
+    positionValue,
+    unrealizedPnl: '0.0',
+    liquidationPx: null,
+    leverage: { type: 'cross', value: 20 },
+  },
+})
+const order = (oid: number, fields: Record<string, unknown>) => ({
+  coin: 'BTC',
+  side: 'B',
+  limitPx: '70000.0',
+  sz: '0.002',
+  oid,
+  timestamp: 0,
+  orderType: 'Limit',
+  reduceOnly: false,
+  isTrigger: false,
+  triggerPx: '0.0',
+  ...fields,
+})
+
+/** Hyperliquid's `clearinghouseState` shape from its API docs, holding `positions`. */
+const state = (positions: readonly unknown[]) => ({
+  marginSummary: { accountValue: '1000.0', totalNtlPos: '800.0', totalRawUsd: '200.0', totalMarginUsed: '40.0' },
+  crossMarginSummary: { accountValue: '1000.0', totalNtlPos: '800.0', totalRawUsd: '200.0', totalMarginUsed: '40.0' },
+  crossMaintenanceMarginUsed: '8.0',
+  withdrawable: '960.0',
+  assetPositions: positions,
+  time: 0,
+})
+
+const BTC_LONG = position('BTC', '0.01', '80000.0', '800.0')
+const RESTING = order(41, {})
+const SELLING = order(46, { side: 'A', limitPx: '90000.0' })
+
+const SETUP = new Set(['approveAgent', 'approveBuilderFee'])
 
 async function enable(page: Page) {
   const hyperliquid = await fakeHyperliquid(page, 'testnet')
@@ -12,6 +54,28 @@ async function enable(page: Page) {
   await expect(ticket.getByRole('button', { name: 'Enable trading' })).toHaveCount(0)
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
   return { hyperliquid, ticket }
+}
+
+async function holding(page: Page, positions: readonly unknown[], orders: readonly unknown[]) {
+  const hyperliquid = await fakeHyperliquid(page, 'testnet')
+  hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state(positions), frontendOpenOrders: orders }
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const ticket = panel(page, 'Order ticket')
+  await connectWallet(page, ticket.getByRole('button', { name: 'Connect wallet' }))
+  await ticket.getByRole('button', { name: 'Enable trading' }).click()
+  await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
+  const account = panel(page, 'Account')
+  await expect(account.getByRole('button', { name: 'Close', exact: true }).first()).toBeVisible()
+  return { hyperliquid, account, ticket }
+}
+
+/** Answers the next write with `reply` and each account read after it with `after`. */
+function onWrite(venue: Awaited<ReturnType<typeof fakeHyperliquid>>, reply: Answer, after: Record<string, unknown>) {
+  venue.exchange = (body) => {
+    if (SETUP.has(body.action.type)) return ACCEPTED
+    venue.account = { ...venue.account, ...after }
+    return reply
+  }
 }
 
 async function holdOrder(page: Page) {
@@ -36,4 +100,55 @@ test('Enter in a ticket field sends and moves focus to the send button', async (
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).press('Enter')
   await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeFocused()
   answer.resolve(resting(7))
+})
+
+test('canceling an order moves focus to the Cancel of the row that takes its place', async ({
+  page,
+  wallet: _wallet,
+}) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING, SELLING])
+  await account.getByRole('radio', { name: 'Orders 2' }).click()
+  // Hyperliquid testnet's recorded answer to a cancel that took the order off.
+  onWrite(hyperliquid, replyOf('cancel'), { frontendOpenOrders: [SELLING] })
+  const row = (price: string) => account.getByRole('row').filter({ hasText: price })
+  await row('70,000').getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
+  await expect(row('70,000')).toHaveCount(0)
+  await expect(row('90,000').getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+})
+
+test('canceling the last order moves focus to the Orders tab', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING])
+  await account.getByRole('radio', { name: 'Orders 1' }).click()
+  onWrite(hyperliquid, replyOf('cancel'), { frontendOpenOrders: [] })
+  await account.getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
+  await expect(account.getByText('No open orders.')).toBeVisible()
+  await expect(account.getByRole('radio', { name: /^Orders/ })).toBeFocused()
+})
+
+test('closing a whole position moves focus to the Positions tab', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [])
+  await account.getByRole('button', { name: 'Close', exact: true }).press('Enter')
+  const close = page.getByRole('dialog', { name: /^BTC Long/ })
+  // Hyperliquid testnet's recorded fill of a close.
+  onWrite(hyperliquid, replyOf('close'), { clearinghouseState: state([]) })
+  await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).press('Enter')
+  await expect(account.getByText('No open positions.')).toBeVisible()
+  await expect(account.getByRole('radio', { name: /^Positions/ })).toBeFocused()
+})
+
+test('a revoke Hyperliquid refuses puts focus back on the revoke button', async ({ page, wallet: _wallet }) => {
+  const { hyperliquid, account } = await holding(page, [BTC_LONG], [RESTING])
+  hyperliquid.exchange = () => ({ json: { status: 'err', response: 'User has pending agent removal' } })
+  await account.getByRole('button', { name: 'Revoke trading key' }).press('Enter')
+  await account.getByRole('button', { name: 'Revoke key' }).press('Enter')
+  await expect(account.getByRole('alert')).toContainText('Not revoked.')
+  await expect(account.getByRole('button', { name: 'Revoke trading key' })).toBeFocused()
+})
+
+test('a revoke that goes through moves focus to the account tab', async ({ page, wallet: _wallet }) => {
+  const { account, ticket } = await holding(page, [BTC_LONG], [RESTING])
+  await account.getByRole('button', { name: 'Revoke trading key' }).press('Enter')
+  await account.getByRole('button', { name: 'Revoke key' }).press('Enter')
+  await expect(ticket.getByRole('button', { name: 'Enable trading' })).toBeVisible()
+  await expect(account.getByRole('radio', { name: /^Positions/ })).toBeFocused()
 })

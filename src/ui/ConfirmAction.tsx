@@ -90,7 +90,14 @@ export function ConfirmAction({
 
   if (!open)
     return (
-      <Button ref={trigger} look={look} size="sm" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button
+        ref={trigger}
+        look={look}
+        size="sm"
+        focusableWhenDisabled
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
         {label}
       </Button>
     )
@@ -100,6 +107,7 @@ export function ConfirmAction({
       confirm={confirm}
       keep={keep}
       onConfirm={() => {
+        backToTrigger.current = true
         setOpen(false)
         onConfirm()
       }}
