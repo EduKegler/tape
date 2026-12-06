@@ -700,6 +700,8 @@ test('three clicks in one tick send one order, and the next goes after the answe
   await ticket.getByRole('textbox', { name: 'Price (USDC)' }).fill('70000')
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).fill('0.002')
   const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
+  await expect(ticket.getByRole('status')).toHaveCount(1)
+  await expect(ticket.getByRole('status')).toBeEmpty()
   await buy.evaluate((button: HTMLButtonElement) => {
     button.click()
     button.click()
@@ -739,7 +741,7 @@ test('an order on its way keeps the ticket sending on another market, and its an
 
   answer.resolve(resting(7))
   await expect(ticket.getByRole('button', { name: 'Buy / Long ETH' })).toBeVisible()
-  await expect(ticket.getByRole('status')).toHaveCount(0)
+  await expect(ticket.getByRole('status')).toBeEmpty()
 
   await market.getByRole('link', { name: 'BTC', exact: true }).click()
   await expect(ticket.getByRole('status')).toHaveText('Order resting. Resting as order 7')

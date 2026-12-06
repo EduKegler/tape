@@ -302,11 +302,11 @@ function AccountBody({
         )}
         {snapshot && tab === 'fills' && <Fills rows={snapshot.fills} />}
       </div>
-      {last.command && (
-        <div className="shrink-0 p-2">
-          <OrderNote error={last.error} outcome={last.outcome} />
-        </div>
-      )}
+      <OrderNote
+        className="shrink-0 p-2"
+        error={last.command ? last.error : null}
+        outcome={last.command ? last.outcome : null}
+      />
       {forget?.error && (
         <div className="shrink-0 p-2">
           <RevokeNote error={forget.error} />

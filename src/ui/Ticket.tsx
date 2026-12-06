@@ -690,7 +690,11 @@ function TicketForm({
                   {ref && <VenueAvailable account={ref} />}
                 </dl>
                 {refusal && refusal.draft === draftOf(values) && <RefusalNote detail={refusal.detail} />}
-                {here.command && <OrderNote error={here.error} outcome={here.outcome} lookup={here.lookup} />}
+                <OrderNote
+                  error={here.command ? here.error : null}
+                  outcome={here.command ? here.outcome : null}
+                  lookup={here.command ? here.lookup : null}
+                />
                 <SubmitArea
                   submitRef={submitRef}
                   summary={summary}
