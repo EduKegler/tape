@@ -571,7 +571,7 @@ describe('dydx checks before signing', () => {
 
 describe('dydx cancel all', () => {
   it('cancels every open dYdX order on the market and only that market', async () => {
-    const order = { side: 'BUY', size: '0.001', price: '79000', type: 'LIMIT', reduceOnly: false }
+    const order = { side: 'BUY', size: '0.001', totalFilled: '0', price: '79000', type: 'LIMIT', reduceOnly: false }
     const { urls, ctx: open } = indexer(() => [
       { ...order, id: 'a', clientId: '11', clobPairId: '0', ticker: 'BTC-USD', orderFlags: '64' },
       { ...order, id: 'b', clientId: '12', clobPairId: '1', ticker: 'ETH-USD', orderFlags: '64' },
@@ -780,6 +780,7 @@ describe('dydx account', () => {
       ticker: 'BTC-USD',
       side: 'SELL',
       size: '0.001',
+      totalFilled: '0',
       price: '81000',
       type: 'LIMIT',
       reduceOnly: true,
@@ -793,6 +794,7 @@ describe('dydx account', () => {
       ticker: 'ETH-USD',
       side: 'BUY',
       size: '0.01',
+      totalFilled: '0',
       price: '2300',
       type: 'LIMIT',
       reduceOnly: false,
@@ -908,6 +910,17 @@ describe('dydx account', () => {
     ])
   })
 
+  // The orders in `orders` above are shaped after docs.dydx.xyz/types/order_response_object, not a recording (none is
+  // kept). Only size and totalFilled differ here: dydxprotocol/v4-chain's ender writes the order's original quantums
+  // to `size` and the cumulative fill to `totalFilled`, so 0.002 ordered with 0.001 filled leaves 0.001 open.
+  it('shows the unfilled part of a partly filled dYdX order as its size, so a move re-places only that', async () => {
+    const partlyFilled = { ...orders[0]!, size: '0.002', totalFilled: '0.001' }
+    const { ctx: live } = indexer((url) => (url.includes('/orders?') ? [partlyFilled] : replies(url)))
+    const view = await dydx.account(live)
+    if (view.kind !== 'live') throw new Error(view.kind)
+    expect(view.snapshot.orders.map((order) => order.size)).toEqual(['0.001'])
+  })
+
   // docs.dydx.xyz/types/order_response_object: a conditional keeps its trigger in triggerPrice. The v4-chain
   // indexer writes condition type 2 as TAKE_PROFIT and 1 as STOP_LIMIT, with clientMetadata 1 when at market.
   it('reads a reduce-only conditional as a take profit or stop loss at its trigger, and a stop that opens as none', async () => {
@@ -918,6 +931,7 @@ describe('dydx account', () => {
       ticker: 'BTC-USD',
       side: 'BUY',
       size: '0.002',
+      totalFilled: '0',
       price: '84000',
       type,
       reduceOnly,

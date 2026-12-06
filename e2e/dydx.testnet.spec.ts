@@ -155,6 +155,7 @@ const RESTING = {
   ticker: 'BTC-USD',
   side: 'BUY',
   size: '0.002',
+  totalFilled: '0',
   price: '70000',
   type: 'LIMIT',
   reduceOnly: false,
