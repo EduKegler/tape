@@ -12,6 +12,7 @@ import { shortAddress } from './format'
 import { useNow } from './now'
 import { Button, Dialog, Input, TextLink } from './primitives'
 import { TornEdge } from './TornEdge'
+import { useSlipFeed } from './slip-feed'
 import { useWashing } from './wash'
 import { issueText, sendErrorText, usdc } from './withdraw-text'
 
@@ -239,6 +240,8 @@ function Slip({ account, venue, state }: { account: AccountRef; venue: WithdrawV
   const { amount, before } = state
   const lines = stamps(account, venue, state)
   const lifting = useWashing(state.progress?.stage === 'finalized' ? 1 : 0)
+  const slip = useRef<HTMLElement>(null)
+  useSlipFeed(slip, lines.length)
   const rows: [string, ReactNode, string?][] = [
     ['From', venue.source],
     ['Via', venue.hops.join(', ')],
@@ -258,7 +261,7 @@ function Slip({ account, venue, state }: { account: AccountRef; venue: WithdrawV
   ]
   return (
     <section
-      key={lines.length}
+      ref={slip}
       aria-label="Withdrawal slip"
       data-withdraw-stage={state.stopped ? 'stopped' : (state.progress?.stage ?? (state.sent ? 'pending' : 'draft'))}
       className={`relative bg-surface px-3 pt-3 pb-4 text-sm text-level2 tabular-nums motion-safe:animate-slip-feed ${state.progress?.stage === 'finalized' ? 'wash' : ''} ${lifting ? 'wash-lift' : ''}`}

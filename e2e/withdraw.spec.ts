@@ -136,6 +136,7 @@ test(
     await expect(trail).toBeVisible()
     await trail.click()
     await expect(answers.first()).toHaveText(/^Taken by Hyperliquid perps/)
+    await slip.evaluate((element) => element.setAttribute('data-probe', 'kept'))
 
     // Hyperliquid's ledger names a finalized withdrawal by its nonce in thousandths, with what it sent after the fee.
     hyperliquid.account.userNonFundingLedgerUpdates = [
@@ -151,6 +152,7 @@ test(
       new RegExp(`^Sent 9 USDC on ${ARRIVAL[network]}[\\d:]{8}$`),
       'Hyperliquid explorer (opens in a new tab)',
     ])
+    await expect(slip).toHaveAttribute('data-probe', 'kept')
     await expect(slip.getByRole('link', { name: 'Hyperliquid explorer' })).toHaveAttribute(
       'href',
       `${EXPLORER[network]}/address/${ACCOUNTS.alice.toLowerCase()}`,

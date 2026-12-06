@@ -30,6 +30,7 @@ import { groupedAmount, shortAddress } from './format'
 import { useNow } from './now'
 import { Button, Dialog, Input, LiveSlot, Select, TextLink } from './primitives'
 import { TornEdge } from './TornEdge'
+import { useSlipFeed } from './slip-feed'
 import { useWashing } from './wash'
 import { afterText } from './deposit-text'
 
@@ -604,6 +605,7 @@ function Receipt({
   const credited = status.stage === 'credited' ? status : null
   const arrived = useTurned(credited !== null)
   const kept = credited ? record.amount - credited.amount : null
+  const answers = useRef<HTMLOListElement>(null)
   const rows: [string, ReactNode, string?][] = [
     ['From', chain],
     ['Via', route ? route.hops.join(' → ') : '—'],
@@ -739,9 +741,10 @@ function Receipt({
       <Line key="record" label={`${venue.destination} record`} value={shortAddress(credited.receipt)} />,
     ])
   }
+  useSlipFeed(answers, lines.length)
   return (
     <Slip number={`#${record.hash.slice(2, 8)}`} rows={rows} ruleAbove={4} stage={status.stage} washed={arrived}>
-      <ol key={lines.length} aria-label="Answers" className="mt-3 flex flex-col gap-1.5 motion-safe:animate-slip-feed">
+      <ol ref={answers} aria-label="Answers" className="mt-3 flex flex-col gap-1.5 motion-safe:animate-slip-feed">
         {lines.map(([key, line], index) => (
           <li
             key={key}
