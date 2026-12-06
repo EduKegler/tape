@@ -378,7 +378,7 @@ Compact and literal. Heights follow three sizes: 1.5rem, 2rem and 2.5rem.
 
 ### The wash (signature motion)
 - A background tint of the accent: 20% at the start, 15% at 35%, clear at 900ms, eased with `cubic-bezier(0.33, 1, 0.68, 1)`.
-- It plays on the trader's fill (the outcome block and the changed position row), on a venue tab that takes the best price, on the wallet and the address chip that just connected, on the withdrawal slip and its chip when the USDC lands, and on the deposit slip and its chip when the venue credits it. Nothing else uses it.
+- It plays on the trader's fill (the outcome block and the changed position row), on a venue tab that takes the best price, on the wallet and the address chip that just connected, on the withdrawal slip and its chip when the USDC lands, and on the deposit slip and its chip when the venue credits it. Nothing else uses it. While a position row or a slip washes, its level2 and level3 text and its side word turn level1, as a venue tab's labels do, so they stay readable on the tint.
 - Under reduced motion it holds a still 12% tint for 900ms and then clears. It is the only class-drawn motion not gated by `motion-safe:`, because it carries information and does not move.
 - The only other animations are a 120ms fade-in for dialogs and panel state, behind `motion-safe:`, the connect flow, the withdrawal slip and the deposit dialog.
 
