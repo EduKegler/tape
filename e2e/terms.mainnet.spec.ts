@@ -22,3 +22,15 @@ test('the footer opens the terms, which state the builder fee and point to the t
   await page.getByRole('link', { name: 'Back to trading' }).click()
   await expect(page).not.toHaveURL(/\/terms$/)
 })
+
+for (const path of ['/history', '/terms'])
+  test(`${path} carries the footer with the terms and the source`, async ({ page }) => {
+    await page.goto(path)
+    const footer = page.getByRole('contentinfo')
+    await expect(footer.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms')
+    await expect(footer.getByRole('link', { name: 'Source' })).toHaveAttribute(
+      'href',
+      'https://github.com/EduKegler/tape',
+    )
+    await expectAccessible(page)
+  })

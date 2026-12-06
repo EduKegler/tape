@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { toBase } from '@tape/core/ids'
-import { SITEMAP_PATHS, marketHead, robots, sitemap } from './seo'
+import { SITEMAP_PATHS, marketHead, notFoundHead, robots, sitemap } from './seo'
 
-const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC') } as const
+const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC'), listed: true } as const
 
 describe('marketHead', () => {
   it('names the market and the venue, and points the canonical and og:url at the path without search params', () => {
@@ -41,10 +41,23 @@ describe('marketHead', () => {
     expect(head.meta).toContainEqual({ title: 'BTC on Hyperliquid · Live order book · Tape testnet' })
   })
 
+  it('says in the title and og:title that Tape does not show a market the venue does not list', () => {
+    const head = marketHead({ ...btc, listed: false, network: 'mainnet', site: undefined })
+    expect(head.meta).toContainEqual({ title: 'BTC on Hyperliquid · Not shown · Tape' })
+    expect(head.meta).toContainEqual({ property: 'og:title', content: 'BTC on Hyperliquid · Not shown · Tape' })
+  })
+
   it('lets a mainnet page be indexed', () => {
     expect(marketHead({ ...btc, network: 'mainnet', site: undefined }).meta).not.toContainEqual(
       expect.objectContaining({ name: 'robots' }),
     )
+  })
+})
+
+describe('notFoundHead', () => {
+  it('says testnet in the title only on testnet', () => {
+    expect(notFoundHead('mainnet').meta).toEqual([{ title: 'Page not found · Tape' }])
+    expect(notFoundHead('testnet').meta).toEqual([{ title: 'Page not found · Tape testnet' }])
   })
 })
 

@@ -5,6 +5,7 @@ import { routeTree } from './routeTree.gen'
 
 import { getContext } from './integrations/tanstack-query/root-provider'
 import { report } from './analytics/track'
+import { NotFound } from './ui/NotFound'
 
 export function getRouter() {
   const context = getContext()
@@ -18,6 +19,7 @@ export function getRouter() {
     ssr: { nonce: getGlobalStartContext()?.nonce },
     // TanStack Router calls defaultOnCatch only from a route's own boundary, which exists only with an error component.
     defaultErrorComponent: ErrorComponent,
+    defaultNotFoundComponent: NotFound,
     defaultOnCatch: (error) => report(error, 'router', true),
   })
 

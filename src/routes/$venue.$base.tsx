@@ -1,15 +1,17 @@
-import { createFileRoute, notFound, stripSearchParams } from '@tanstack/react-router'
+import { createFileRoute, notFound, stripSearchParams, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { z } from 'zod'
 import { INTERVALS, isBase, isVenueId, marketKey } from '@tape/core/ids'
 import type { Base, VenueId } from '@tape/core/ids'
 import { NETWORK, SITE_URL, VENUES } from '#/site'
-import { marketHead } from '#/seo'
+import { marketHead, notFoundHead } from '#/seo'
 import { CandleChart } from '#/ui/CandleChart'
 import { Compare } from '#/ui/Compare'
 import { DepthChart } from '#/ui/DepthChart'
 import { Header } from '#/ui/Header'
 import { OrderBook } from '#/ui/OrderBook'
+import { PageNotice } from '#/ui/PageNotice'
 import { marketQuery } from '#/ui/queries'
 import { StatusBar } from '#/ui/StatusBar'
 import { Ticket } from '#/ui/Ticket'
@@ -34,7 +36,7 @@ export const Route = createFileRoute('/$venue/$base')({
   },
   validateSearch: searchSchema,
   search: { middlewares: [stripSearchParams(SEARCH_DEFAULTS)] },
-  head: ({ params }) =>
+  head: ({ params, match }) =>
     isVenueId(params.venue) && isBase(params.base)
       ? marketHead({
           venue: params.venue,
@@ -42,8 +44,9 @@ export const Route = createFileRoute('/$venue/$base')({
           base: params.base,
           network: NETWORK,
           site: SITE_URL,
+          listed: match.context.queryClient.getQueryData(marketQuery(params.venue, params.base).queryKey) !== null,
         })
-      : {},
+      : notFoundHead(NETWORK),
   component: Market,
 })
 
@@ -54,6 +57,11 @@ function Market() {
   const navigate = Route.useNavigate()
   const market = marketKey(venue, base)
   const unlisted = useQuery(marketQuery(venue, base)).data === null
+  const router = useRouter()
+  useEffect(() => {
+    // TanStack Router runs head only when a route loads, so a title that depends on a query needs the route invalidated.
+    if (unlisted) void router.invalidate()
+  }, [unlisted, router])
   return (
     <div data-venue={venue} className="flex min-h-dvh flex-col bg-ground lg:h-dvh">
       <Header venue={venue} base={base} />
@@ -109,14 +117,17 @@ function Market() {
 
 function Unlisted({ venue, base }: { venue: VenueId; base: Base }) {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-      <h1 className="text-lg text-level1">
-        Tape does not show {base} on {VENUES[venue].label}
-      </h1>
+    <PageNotice
+      heading={
+        <>
+          Tape does not show {base} on {VENUES[venue].label}
+        </>
+      }
+    >
       <p className="text-sm text-level3">
         {VENUES[venue].label} does not list it, or Tape leaves it out. Pick another market in the header or another
         venue above.
       </p>
-    </main>
+    </PageNotice>
   )
 }

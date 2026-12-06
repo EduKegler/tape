@@ -8,7 +8,8 @@ import { HubProvider } from '#/client/hooks'
 import { wagmiConfig } from '#/wallet/config'
 import { ConnectProvider } from '#/wallet/Connect'
 import { useErrorReports, usePageViews } from '#/analytics/track'
-import { SITE_DESCRIPTION } from '#/seo'
+import { SITE_DESCRIPTION, notFoundHead } from '#/seo'
+import { NETWORK } from '#/site'
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
 
 import appCss from '../styles.css?url'
@@ -18,7 +19,7 @@ interface MyRouterContext {
 }
 
 export const Route = createRootRouteWithContext<MyRouterContext>()({
-  head: () => ({
+  head: ({ match }) => ({
     meta: [
       {
         charSet: 'utf-8',
@@ -27,9 +28,8 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         name: 'viewport',
         content: 'width=device-width, initial-scale=1',
       },
-      {
-        title: 'Tape',
-      },
+      // TanStack Router marks the root match _notFound when a path matches no route or a route throws notFound with no boundary of its own.
+      ...(match._notFound ? notFoundHead(NETWORK).meta : [{ title: 'Tape' }]),
       {
         name: 'description',
         content: SITE_DESCRIPTION,

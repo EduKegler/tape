@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { NETWORK } from '#/site'
 import { TRADE_CONFIG } from '#/trade/config'
 import { Brand } from '#/ui/Header'
+import { StatusBar } from '#/ui/StatusBar'
 import { TextLink } from '#/ui/primitives/TextLink'
 import { WalletButton } from '#/wallet/Wallet'
 
@@ -31,7 +32,7 @@ function TermsRoute() {
           <WalletButton />
         </div>
       </header>
-      <main className="flex flex-col gap-4 p-4 text-level2">
+      <main className="flex flex-1 flex-col gap-4 p-4 text-level2">
         <section className="flex max-w-160 flex-col gap-2">
           <h2 className="text-sm text-level1">An interface, not a custodian</h2>
           <p>
@@ -62,6 +63,7 @@ function TermsRoute() {
           </p>
         </section>
       </main>
+      <StatusBar />
     </div>
   )
 }

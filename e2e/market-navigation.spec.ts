@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Route } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 import type { Network } from '@tape/core/ids'
 import { expect, expectAccessible, openMarket, panel, rowPrices, settled, test } from './fixtures'
 
@@ -44,17 +45,26 @@ test('the interval, venues table, market and venue move around and keep the sear
   expect(search.get('group')).toBe('1')
 })
 
-for (const path of ['/kraken/BTC', '/hyperliquid/a b'])
-  test(`${path} is not found`, async ({ page }) => {
+for (const path of ['/kraken/BTC', '/hyperliquid/a b', '/nope'])
+  test(`${path} says the page is not found and leads back to trading`, async ({ page }) => {
     await page.goto(path)
-    await expect(page.getByText('Not Found')).toBeVisible()
-    await expect(page).toHaveTitle('Tape')
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+    await expect(page).toHaveTitle('Page not found · Tape')
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Terms' })).toBeVisible()
+    const { violations } = await new AxeBuilder({ page })
+      .withRules(['landmark-one-main', 'page-has-heading-one', 'region'])
+      .analyze()
+    expect(violations.map((violation) => violation.id)).toEqual([])
     await expectAccessible(page)
+    await main.getByRole('link', { name: 'Back to trading' }).click()
+    await expect(page).toHaveURL(/\/hyperliquid\/BTC$/)
   })
 
 test('a market the venue does not list says Tape does not show it', async ({ page }) => {
   await page.goto('/hyperliquid/NOTAMARKET')
   await expect(page.getByRole('heading', { name: 'Tape does not show NOTAMARKET on Hyperliquid' })).toBeVisible()
+  await expect(page).toHaveTitle('NOTAMARKET on Hyperliquid · Not shown · Tape')
   await expect(page.getByText('Hyperliquid does not list it, or Tape leaves it out.')).toBeVisible()
   await expect(panel(page, 'Order book')).toHaveCount(0)
   const footer = page.getByRole('contentinfo')
