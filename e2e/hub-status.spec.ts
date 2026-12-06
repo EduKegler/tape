@@ -1,9 +1,11 @@
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import type { VenueId } from '@tape/core/ids'
 import { RECORDED_AT } from './replay/clock'
 import { CONTROL } from './replay/control'
 import type { Command } from './replay/control'
 import { expect, expectAccessible, openMarket, panel, test } from './fixtures'
+
+const LIFT_GAP_MS = 2_000
 
 const footer = (page: Page) => page.getByRole('contentinfo')
 const spread = (page: Page) => panel(page, 'Order book').getByText(/^Spread .* bps$/)
@@ -75,8 +77,15 @@ test('a venue that drops while its tab flashes for a lift stops flashing, so its
 }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const strip = page.getByRole('navigation', { name: 'Venue' })
-  const href = await strip.locator('[data-lifting]').first().getAttribute('href')
-  const venue = href?.split('/')[1] as VenueId
+  const bestBid = () => strip.getByRole('link').filter({ hasText: 'best Bid' })
+  const venueOf = async (tab: Locator) => (await tab.getAttribute('href'))?.split('/')[1] as VenueId
+  const holder = await venueOf(bestBid())
+  await page.clock.fastForward(LIFT_GAP_MS)
+  await send(page, { drop: holder })
+  const lifted = bestBid()
+  await expect(lifted).not.toHaveAttribute('href', new RegExp(`^/${holder}/`))
+  await expect(lifted.locator('.wash')).toHaveCount(1)
+  const venue = await venueOf(lifted)
   await send(page, { drop: venue })
   const tab = strip.locator(`a[href^="/${venue}/"]`)
   await expect(tab.getByText('Reconnecting')).toBeVisible()
