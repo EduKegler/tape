@@ -10,25 +10,31 @@ import { topicKey } from '#/core/topics'
 import type { Frame } from '#/core/topics'
 
 /** A hub with no venue behind it: it answers each request with those of `frames` whose topic was asked for, and sends nothing else. */
-export function hubWith(frames: readonly Frame[]): HubClient {
+export const hubWith = (frames: readonly Frame[]): HubClient => feedableHub(frames).hub
+
+/** Like `hubWith`, and `send` later delivers a frame to every tab that asked for its topic. */
+export function feedableHub(frames: readonly Frame[]): { hub: HubClient; send: (frame: Frame) => void } {
   let tabs = 0
+  const listeners = new Set<{ wanted: Set<string>; deliver: (message: HubToTab) => void }>()
   const connect = (): TabPort => {
-    let deliver: (message: HubToTab) => void = () => {}
+    const listener = { wanted: new Set<string>(), deliver: (_message: HubToTab) => {} }
+    listeners.add(listener)
     return {
       mode: 'dedicated',
       post: (message) => {
         if (message.t !== 'want') return
         const wanted = new Set(message.topics.map(topicKey))
+        for (const key of wanted) listener.wanted.add(key)
         const answer = frames.filter((frame) => wanted.has(frame.key))
-        if (answer.length > 0) queueMicrotask(() => deliver({ t: 'frames', frames: answer }))
+        if (answer.length > 0) queueMicrotask(() => listener.deliver({ t: 'frames', frames: answer }))
       },
       close: () => {},
       listen: (onMessage) => {
-        deliver = onMessage
+        listener.deliver = onMessage
       },
     }
   }
-  return createRegistry(
+  const hub = createRegistry(
     connect,
     {
       holdLiveness: (_tab, ready) => ready(),
@@ -41,6 +47,11 @@ export function hubWith(frames: readonly Frame[]): HubClient {
     },
     () => {},
   )
+  const send = (frame: Frame) => {
+    for (const listener of listeners)
+      if (listener.wanted.has(frame.key)) listener.deliver({ t: 'frames', frames: [frame] })
+  }
+  return { hub, send }
 }
 
 export function renderWithApp(ui: ReactNode, { hub = hubWith([]) }: { readonly hub?: HubClient } = {}) {
