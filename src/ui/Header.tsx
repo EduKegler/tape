@@ -64,7 +64,7 @@ function Ticker({ venue, base }: { venue: VenueId; base: Base }) {
   const spec = useQuery(marketQuery(venue, base)).data
   return (
     <div className="flex min-w-0 items-baseline gap-3">
-      <dl className="flex h-11.5 min-w-0 flex-wrap items-baseline gap-5 overflow-hidden text-sm">
+      <dl className="flex min-w-0 flex-wrap items-baseline gap-5 text-sm lg:h-11.5 lg:overflow-hidden">
         <div>
           <dt className="sr-only">Last price</dt>
           <dd

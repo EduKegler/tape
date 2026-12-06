@@ -52,7 +52,7 @@ export function StatusBar({ venue }: { venue: VenueId }) {
       ) : (
         <span>Starting hub…</span>
       )}
-      <span aria-live="polite" className={`ml-auto min-w-0 truncate ${offline ? 'text-sm text-warn' : ''}`}>
+      <span aria-live="polite" className={`ml-auto min-w-0 lg:truncate ${offline ? 'text-sm text-warn' : ''}`}>
         {offline
           ? 'Offline. No venue socket is open, so every price on screen is frozen. Tape keeps retrying.'
           : sendsOrders(venue)
