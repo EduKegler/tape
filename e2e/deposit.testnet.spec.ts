@@ -392,6 +392,7 @@ test("a deposit not confirmed past the route's worst time reads Late", async ({ 
   await expect(dialog.getByRole('region', { name: 'Deposit slip' }).getByRole('alert')).toHaveText(
     'Not confirmed after 10 min, longer than this route takes.Arbitrum Sepolia has not confirmed the transaction yet. Check it in the explorer before sending again.',
   )
+  await settled(page)
   await expectAccessible(page)
   expect(wallet.askedFor('send')).toEqual([])
   expect(chains.unanswered()).toEqual([])
