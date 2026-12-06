@@ -5,6 +5,7 @@ import { connectWallet, expect, expectAccessible, openMarket, panel, settled, te
 import { fakeHyperliquid } from './hyperliquid'
 import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
+import { INSIDE, ZOOMED_IN, crossedEdges } from './reflow'
 
 /** Circle's USDC on Base, from Circle's contract addresses page. */
 const BASE = 8453
@@ -123,3 +124,17 @@ test('a CCTP deposit Circle has not forwarded after half an hour says to check m
   expect(wallet.askedFor('send')).toEqual([])
   expect(chains.unanswered()).toEqual([])
 })
+
+for (const size of [ZOOMED_IN, { width: 640, height: 400 }])
+  test(`at ${size.width}×${size.height} the deposit dialog fits and its amount and close are reachable`, async ({
+    page,
+    wallet: _wallet,
+  }) => {
+    const { dialog, amount } = await openCctpDeposit(page)
+    await page.setViewportSize(size)
+    expect(await crossedEdges(dialog)).toEqual(INSIDE)
+    for (const control of [amount, dialog.getByRole('button', { name: 'Close', exact: true })]) {
+      await control.scrollIntoViewIfNeeded()
+      await expect(control).toBeInViewport()
+    }
+  })
