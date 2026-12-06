@@ -18,10 +18,11 @@ type MarketPage = {
   readonly base: Base
   readonly network: Network
   readonly site: string | undefined
+  readonly listed: boolean
 }
 
-export function marketHead({ venue, venueLabel, base, network, site }: MarketPage) {
-  const title = `${base} on ${venueLabel} · Live order book · Tape${network === 'testnet' ? ' testnet' : ''}`
+export function marketHead({ venue, venueLabel, base, network, site, listed }: MarketPage) {
+  const title = `${base} on ${venueLabel} · ${listed ? 'Live order book' : 'Not shown'} · Tape${network === 'testnet' ? ' testnet' : ''}`
   const description = `Live ${base} order book, trades, depth and candles on ${venueLabel}, beside the best bid and ask on the other venues.`
   const url = site ? new URL(marketPath(venue, base), site).href : undefined
   const meta: Tag[] = [

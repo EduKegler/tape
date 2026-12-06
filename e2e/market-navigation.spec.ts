@@ -64,6 +64,7 @@ for (const path of ['/kraken/BTC', '/hyperliquid/a b', '/nope'])
 test('a market the venue does not list says Tape does not show it', async ({ page }) => {
   await page.goto('/hyperliquid/NOTAMARKET')
   await expect(page.getByRole('heading', { name: 'Tape does not show NOTAMARKET on Hyperliquid' })).toBeVisible()
+  await expect(page).toHaveTitle('NOTAMARKET on Hyperliquid · Not shown · Tape')
   await expect(page.getByText('Hyperliquid does not list it, or Tape leaves it out.')).toBeVisible()
   await expect(panel(page, 'Order book')).toHaveCount(0)
   const footer = page.getByRole('contentinfo')

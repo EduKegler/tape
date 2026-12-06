@@ -1,5 +1,6 @@
-import { createFileRoute, notFound, stripSearchParams } from '@tanstack/react-router'
+import { createFileRoute, notFound, stripSearchParams, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { z } from 'zod'
 import { INTERVALS, isBase, isVenueId, marketKey } from '@tape/core/ids'
 import type { Base, VenueId } from '@tape/core/ids'
@@ -35,7 +36,7 @@ export const Route = createFileRoute('/$venue/$base')({
   },
   validateSearch: searchSchema,
   search: { middlewares: [stripSearchParams(SEARCH_DEFAULTS)] },
-  head: ({ params }) =>
+  head: ({ params, match }) =>
     isVenueId(params.venue) && isBase(params.base)
       ? marketHead({
           venue: params.venue,
@@ -43,6 +44,7 @@ export const Route = createFileRoute('/$venue/$base')({
           base: params.base,
           network: NETWORK,
           site: SITE_URL,
+          listed: match.context.queryClient.getQueryData(marketQuery(params.venue, params.base).queryKey) !== null,
         })
       : notFoundHead(NETWORK),
   component: Market,
@@ -55,6 +57,11 @@ function Market() {
   const navigate = Route.useNavigate()
   const market = marketKey(venue, base)
   const unlisted = useQuery(marketQuery(venue, base)).data === null
+  const router = useRouter()
+  useEffect(() => {
+    // TanStack Router runs head only when a route loads, so a title that depends on a query needs the route invalidated.
+    if (unlisted) void router.invalidate()
+  }, [unlisted, router])
   return (
     <div data-venue={venue} className="flex min-h-dvh flex-col bg-ground lg:h-dvh">
       <Header venue={venue} base={base} />
