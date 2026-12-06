@@ -3,6 +3,7 @@ import { NETWORK } from '#/site'
 import { Brand } from '#/ui/Header'
 import { History } from '#/ui/History'
 import { historySearch } from '#/ui/history-search'
+import { StatusBar } from '#/ui/StatusBar'
 import { WalletButton } from '#/wallet/Wallet'
 
 export const Route = createFileRoute('/history')({
@@ -27,6 +28,7 @@ function HistoryRoute() {
         </div>
       </header>
       <History search={search} onSearch={(next) => void navigate({ search: next, replace: true })} />
+      <StatusBar />
     </div>
   )
 }
