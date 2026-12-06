@@ -4,6 +4,7 @@ import type { Hex } from 'viem'
 import type { DepositFee, DepositTerms } from '@tape/trade/deposit'
 import { accountKey } from '@tape/trade/types'
 import type { AccountRef, KeySlot, SecretLifetime, StoredKey } from '@tape/trade/types'
+import type { WithdrawProgress } from '@tape/trade/withdraw'
 
 const stored = z.object({ status: z.enum(['draft', 'linked']), public: z.record(z.string(), z.string()) })
 const listeners = new Set<() => void>()
@@ -151,9 +152,22 @@ export interface WithdrawalRecord {
   readonly sentAt: number
   /** USDC base units free to withdraw when it was sent, for the slip's before and after. */
   readonly before: bigint
+  /** What the venue sent, kept so the receipt outlives the follow. */
+  readonly outcome: WithdrawalOutcome | null
 }
 
-const withdrawalRecord = z.object({ amount: units, nonce: z.number().int(), sentAt: z.number(), before: units })
+export type WithdrawalOutcome = Extract<WithdrawProgress, { stage: 'finalized' }>
+
+const withdrawalRecord = z.object({
+  amount: units,
+  nonce: z.number().int(),
+  sentAt: z.number(),
+  before: units,
+  outcome: z
+    .object({ stage: z.literal('finalized'), received: units, at: z.number() })
+    .nullable()
+    .default(null),
+})
 const withdrawalName = (ref: AccountRef) => `tape:trade:v1:${accountKey(ref)}:withdrawal`
 
 export const withdrawalSnapshot = (ref: AccountRef) => localStorage.getItem(withdrawalName(ref))
@@ -166,6 +180,12 @@ export function parseWithdrawal(raw: string | null): WithdrawalRecord | null {
 export function storeWithdrawal(ref: AccountRef, record: WithdrawalRecord) {
   localStorage.setItem(withdrawalName(ref), JSON.stringify(record, bigintsAsText))
   notify()
+}
+
+/** Only onto the withdrawal with this nonce, so a newer one sent from another tab stays as it is. */
+export function finishWithdrawal(ref: AccountRef, nonce: number, outcome: WithdrawalOutcome) {
+  const record = parseWithdrawal(withdrawalSnapshot(ref))
+  if (record?.nonce === nonce) storeWithdrawal(ref, { ...record, outcome })
 }
 
 /** Only the withdrawal with this nonce, so a newer one sent from another tab stays. */

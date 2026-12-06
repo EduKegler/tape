@@ -5,6 +5,7 @@ import type { AccountRef, Decimal, TradeError } from '@tape/trade/types'
 import { usdcFloor, withdrawIssues } from '@tape/trade/withdraw'
 import type { SentWithdrawal, WithdrawProgress, WithdrawVenue } from '@tape/trade/withdraw'
 import { useWithdraw, useWithdrawProgress, withdrawVenue } from '#/trade/withdraw'
+import { FOLLOW_FOR_HOURS, followed } from '#/trade/withdraw-trail'
 import { wagmiConfig } from '#/wallet/config'
 import { ErrorMark } from './ErrorMark'
 import { shortAddress } from './format'
@@ -37,6 +38,7 @@ interface SlipState {
   readonly error: TradeError | null
   readonly sent: SentWithdrawal | null
   readonly progress: WithdrawProgress | null
+  readonly stopped: boolean
 }
 
 function Withdraw({
@@ -53,18 +55,21 @@ function Withdraw({
   const [text, setText] = useState('')
   const [before, setBefore] = useState(known)
   const withdraw = useWithdraw(account)
-  const progress = useWithdrawProgress(account, withdraw.sent)
+  const now = useNow(withdraw.sent?.outcome === null)
+  const progress = useWithdrawProgress(account, withdraw.sent, now)
   const amountRef = useRef<HTMLInputElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const trailRef = useRef<HTMLButtonElement>(null)
   const finalized = progress?.stage === 'finalized'
+  const stopped = withdraw.sent !== null && !finalized && !followed(withdraw.sent, now)
+  const ended = finalized || stopped
   const startOver = () => {
     withdraw.forget()
     setText('')
   }
   const close = () => {
     setOpen(false)
-    if (finalized) startOver()
+    if (ended) startOver()
   }
   const send = (amount: bigint) => {
     setBefore(known)
@@ -82,11 +87,19 @@ function Withdraw({
     error: withdraw.error,
     sent: withdraw.sent,
     progress,
+    stopped,
   }
   return (
     <>
       {withdraw.sent && !open && (
-        <Trail ref={trailRef} venue={venue} sent={withdraw.sent} progress={progress} onOpen={() => setOpen(true)} />
+        <Trail
+          ref={trailRef}
+          venue={venue}
+          sent={withdraw.sent}
+          progress={progress}
+          stopped={stopped}
+          onOpen={() => setOpen(true)}
+        />
       )}
       {available !== null && (
         <Button ref={buttonRef} look="secondary" size="sm" onClick={() => setOpen(true)}>
@@ -110,13 +123,15 @@ function Withdraw({
             <p className="text-level3">
               {finalized
                 ? 'This slip is your receipt.'
-                : 'You can close this. The withdrawal keeps going, and its slip waits in Account until the USDC lands.'}
+                : stopped
+                  ? 'Closing this clears the slip from Account.'
+                  : 'You can close this. The withdrawal keeps going, and its slip waits in Account until the USDC lands.'}
             </p>
             <div className="flex gap-2">
               <Button look="secondary-raised" size="lg" className="flex-1" onClick={close}>
                 Close
               </Button>
-              {finalized && available !== null && (
+              {ended && available !== null && (
                 <Button look="primary" size="lg" className="flex-1" onClick={startOver}>
                   New withdrawal
                 </Button>
@@ -243,7 +258,7 @@ function Slip({ account, venue, state }: { account: AccountRef; venue: WithdrawV
     <section
       key={lines.length}
       aria-label="Withdrawal slip"
-      data-withdraw-stage={state.progress?.stage ?? (state.sent ? 'pending' : 'draft')}
+      data-withdraw-stage={state.stopped ? 'stopped' : (state.progress?.stage ?? (state.sent ? 'pending' : 'draft'))}
       className={`relative bg-surface px-3 pt-3 pb-4 text-sm text-level2 tabular-nums motion-safe:animate-slip-feed ${state.progress?.stage === 'finalized' ? 'wash' : ''}`}
     >
       <TornEdge />
@@ -311,6 +326,14 @@ function stamps(account: AccountRef, venue: WithdrawVenue, state: SlipState): [s
         </span>,
       ])
       lines.push(['check', link])
+    } else if (state.stopped) {
+      lines.push([
+        'stopped',
+        <span key="stopped" role="alert" className="flex flex-col gap-0.5">
+          <span className="text-warn">Check manually. Tape stopped following it after {FOLLOW_FOR_HOURS} h.</span>
+          <span className="text-xs text-level3">Open the {link} to see where it is.</span>
+        </span>,
+      ])
     } else {
       lines.push(['arrival', <Arrival key="arrival" sent={state.sent} venue={venue} chain={chain} />])
     }
@@ -377,16 +400,18 @@ function Trail({
   venue,
   sent,
   progress,
+  stopped,
   onOpen,
 }: {
   ref: RefObject<HTMLButtonElement | null>
   venue: WithdrawVenue
   sent: SentWithdrawal
   progress: WithdrawProgress | null
+  stopped: boolean
   onOpen: () => void
 }) {
   const finalized = progress?.stage === 'finalized'
-  const now = useNow(!finalized)
+  const now = useNow(!finalized && !stopped)
   const left = sent.nonce + venue.eta * 1000 - now
   return (
     <Button
@@ -396,8 +421,16 @@ function Trail({
       onClick={onOpen}
       className={`flex items-center gap-2 ${finalized ? 'wash' : ''}`}
     >
-      {finalized ? `Sent ${usdc(progress.received)} USDC` : `Withdrawing ${usdc(sent.amount)} USDC`}
-      {!finalized && <span className="num text-level2">{left > 0 ? countdown(left) : 'due'}</span>}
+      {finalized
+        ? `Sent ${usdc(progress.received)} USDC`
+        : stopped
+          ? `Withdrawal of ${usdc(sent.amount)} USDC`
+          : `Withdrawing ${usdc(sent.amount)} USDC`}
+      {stopped ? (
+        <span className="text-warn">check</span>
+      ) : (
+        !finalized && <span className="num text-level2">{left > 0 ? countdown(left) : 'due'}</span>
+      )}
     </Button>
   )
 }
