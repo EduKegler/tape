@@ -294,6 +294,11 @@ body {
   }
 }
 
+@utility wash-lift {
+  --level2: var(--level1);
+  --level3: var(--level1);
+}
+
 .num {
   font-variant-numeric: tabular-nums;
 }

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
+import { washedText } from './contrast'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { ACCEPTED, fakeHyperliquid } from './hyperliquid'
 import type { ExchangeBody } from './hyperliquid'
@@ -436,5 +437,36 @@ test(
     await page.clock.fastForward(60_000)
     await expect(account.getByRole('button', { name: 'Withdrawal of 10 USDC check' })).toBeVisible()
     expect(reads).toHaveLength(looked)
+  },
+)
+
+test(
+  'a withdrawal slip keeps its text readable while it washes on the payout',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const { hyperliquid, dialog, amount } = await openWithdraw(page, network)
+    hyperliquid.account.userNonFundingLedgerUpdates = []
+    await amount.fill('10')
+    await dialog.getByRole('button', { name: `Withdraw 10 USDC to ${ARRIVAL[network]}` }).click()
+    const answers = dialog.getByRole('region', { name: 'Withdrawal slip' }).getByRole('list', { name: 'Answers' })
+    await expect(answers.getByRole('listitem').first()).toHaveText(/^Taken by Hyperliquid perps/)
+    const [sent] = withdrawals(hyperliquid.sent) as [ExchangeBody]
+
+    const washing = washedText(page, 'section[aria-label="Withdrawal slip"]')
+    // Hyperliquid's ledger names a finalized withdrawal by its nonce in thousandths, with what it sent after the fee.
+    hyperliquid.account.userNonFundingLedgerUpdates = [
+      {
+        time: sent.nonce + 240_000,
+        hash: '0x43968ea34cebe624c1ec093f57a8743182afc51d87367e518a9393e68b9e3244',
+        delta: { type: 'withdraw', usdc: '9.0', nonce: sent.nonce * 1000, fee: '1.0' },
+      },
+    ]
+    await page.clock.fastForward(15_000)
+    const texts = await washing
+    expect(texts.length).toBeGreaterThan(0)
+    expect(texts.map(({ text }) => text)).toContain('From')
+    // WCAG 2.2 1.4.3: 4.5:1 for text under 24px.
+    expect(texts.filter(({ ratio }) => ratio < 4.5)).toEqual([])
   },
 )

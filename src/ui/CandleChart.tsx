@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CandlestickSeries, HistogramSeries, TickMarkType, createChart } from 'lightweight-charts'
-import type { IChartApi, ISeriesApi, UTCTimestamp } from 'lightweight-charts'
+import { CandlestickSeries, HistogramSeries, LineStyle, TickMarkType, createChart } from 'lightweight-charts'
+import type { IChartApi, IPriceLine, ISeriesApi, UTCTimestamp } from 'lightweight-charts'
 import { INTERVALS, marketKey } from '@tape/core/ids'
 import type { Base, Interval, VenueId } from '@tape/core/ids'
 import { useFrameEffect } from '#/client/hooks'
@@ -31,7 +31,13 @@ interface Series {
   chart: IChartApi
   candles: ISeriesApi<'Candlestick'>
   volume: ISeriesApi<'Histogram'>
+  last: IPriceLine
   lastTime: number
+}
+
+const showLast = (plot: Series, bar: { readonly open: number; readonly close: number }) => {
+  const color = bar.close >= bar.open ? css('--bid') : css('--ask')
+  plot.last.applyOptions({ price: bar.close, color, axisLabelColor: color, lineVisible: true, axisLabelVisible: true })
 }
 
 export function CandleChart({
@@ -83,6 +89,17 @@ export function CandleChart({
       borderVisible: false,
       wickUpColor: css('--bid'),
       wickDownColor: css('--ask'),
+      priceLineVisible: false,
+      lastValueVisible: false,
+    })
+    // lightweight-charts picks white or black for a series' own last value label and takes no text color for it.
+    const last = candles.createPriceLine({
+      price: 0,
+      lineVisible: false,
+      axisLabelVisible: false,
+      lineStyle: LineStyle.Dashed,
+      lineWidth: 1,
+      axisLabelTextColor: css('--ink-contrast'),
     })
     const volume = chart.addSeries(HistogramSeries, {
       priceScaleId: '',
@@ -92,7 +109,7 @@ export function CandleChart({
       priceLineVisible: false,
     })
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
-    series.current = { chart, candles, volume, lastTime: 0 }
+    series.current = { chart, candles, volume, last, lastTime: 0 }
     return () => {
       series.current = null
       chart.remove()
@@ -104,6 +121,7 @@ export function CandleChart({
     if (!plot || history.data) return
     plot.candles.setData([])
     plot.volume.setData([])
+    plot.last.applyOptions({ lineVisible: false, axisLabelVisible: false })
     plot.lastTime = 0
   }, [history.data])
 
@@ -126,8 +144,10 @@ export function CandleChart({
         color: bar.close >= bar.open ? css('--bid-volume') : css('--ask-volume'),
       })),
     )
-    plot.lastTime = history.data.at(-1)?.time ?? 0
-    setLatest(history.data.at(-1) ?? null)
+    const newest = history.data.at(-1)
+    if (newest) showLast(plot, newest)
+    plot.lastTime = newest?.time ?? 0
+    setLatest(newest ?? null)
     plot.chart.timeScale().scrollToRealTime()
   }, [history.data])
 
@@ -162,6 +182,7 @@ export function CandleChart({
         value: bar.volume,
         color: bar.close >= bar.open ? css('--bid-volume') : css('--ask-volume'),
       })
+      showLast(plot, bar)
       plot.lastTime = bar.time
       setLatest(bar)
     }

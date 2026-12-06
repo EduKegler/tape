@@ -7,6 +7,8 @@ const NEED = { text: 4.5, large: 3, graphic: 3 }
 const PAIRS = [
   ['Page text', 'level2', 'surface', 'text'],
   ['Page text, between panels', 'level3', 'ground', 'text'],
+  ['Book last price, sell', 'ask', 'ground', 'text'],
+  ['Book last price, buy', 'bid', 'ground', 'text'],
   ['Button primary', 'ink-contrast', 'ink', 'text'],
   ['Button primary, disabled', 'level2', 'raised', 'text'],
   ['Button buy', 'ink-contrast', 'bid', 'text'],
@@ -116,6 +118,8 @@ const PAIRS = [
   ['Read only ticket, link', 'level1', 'option over ticket', 'text'],
   ['Read only ticket, link hover', 'level1', 'option-hover over ticket', 'text'],
   ['Connect panel QR module', 'ink-contrast', 'accent', 'graphic'],
+  ['Deposit and withdrawal slip, lifted text at the wash peak', 'level1', 'accent/20 over inset', 'text'],
+  ['Button pill, selected mark', 'accent', 'raised', 'graphic'],
 ]
 
 const VENUE_PAIRS = [
@@ -131,6 +135,9 @@ const VENUE_PAIRS = [
   ['Venue tab, hovered live text at the lift wash peak', 'level1', 'accent/20 over raised', 'text'],
   ['Venue tab, selected live text at the lift wash peak', 'level1', 'accent/20 over venue-tab', 'text'],
   ['Venue tab, read only tag at the lift wash peak', 'level1', 'level1/12 over accent/20 over surface', 'text'],
+  ['Position row, lifted text at the wash peak', 'level1', 'accent/20 over surface', 'text'],
+  ['Chart last price label, up', 'ink-contrast', 'bid', 'text'],
+  ['Chart last price label, down', 'ink-contrast', 'ask', 'text'],
 ]
 
 // WebAIM's published ratio for #767676 on white, so a wrong formula fails before it measures anything.

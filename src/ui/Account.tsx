@@ -447,7 +447,16 @@ function Positions({
   }
   const columns: Column<Position>[] = [
     { header: 'Market', cell: (position) => position.symbol },
-    { header: 'Side', cell: (position) => side(position.side), words: true },
+    {
+      header: 'Side',
+      cell: (position) =>
+        washing.has(positionKey(position)) ? (
+          <span className="text-level1">{SIDE_WORD[position.side]}</span>
+        ) : (
+          side(position.side)
+        ),
+      words: true,
+    },
     { header: 'Size', cell: (position) => `${size(position.symbol, position.size)} ${unit(position)}`.trim() },
     { header: 'Entry', cell: (position) => price(position.symbol, position.entry) },
     { header: 'Mark', cell: (position) => (position.mark ? price(position.symbol, position.mark) : '—') },
@@ -520,7 +529,7 @@ function Positions({
       columns={columns}
       empty="No open positions."
       rowClass={(position) =>
-        `${washing.has(positionKey(position)) ? 'wash' : ''} ${current === position.symbol ? 'bg-raised text-level1' : ''}`
+        `${washing.has(positionKey(position)) ? 'wash wash-lift' : ''} ${current === position.symbol ? 'bg-raised text-level1' : ''}`
       }
     />
   )

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
 import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
+import { washedText } from './contrast'
 import { ACCEPTED, UNKNOWN_OID, fakeHyperliquid, replyOf, resting } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
 
@@ -1056,3 +1057,26 @@ test(
     await expect(page.getByRole('dialog', { name: /^BTC Long/ })).toHaveCount(0)
   },
 )
+
+for (const motion of ['no-preference', 'reduce'] as const)
+  test(`a position whose size changes keeps its row readable while it washes (motion ${motion})`, async ({
+    page,
+    network,
+    wallet: _wallet,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion })
+    const { hyperliquid } = await holding(page, network, [BTC_LONG, ETH_SHORT], [])
+    const washing = washedText(page, 'tr', 2)
+    hyperliquid.account = {
+      ...hyperliquid.account,
+      clearinghouseState: state([
+        position('BTC', '0.02', '80000.0', '1600.0', '0.0'),
+        position('ETH', '-1.0', '3000.0', '3000.0', '0.0'),
+      ]),
+    }
+    await page.clock.fastForward(10_000)
+    const texts = await washing
+    expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining(['Long', 'Short', 'Add TP/SL']))
+    // WCAG 2.2 1.4.3: 4.5:1 for text under 24px, and every text in a position row is 12px.
+    expect(texts.filter(({ ratio }) => ratio < 4.5)).toEqual([])
+  })
