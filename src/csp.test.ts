@@ -73,6 +73,7 @@ describe('content security policy', () => {
               ref: { venue, network, owner },
               chainId: route.chainId,
               amount: 1n,
+              fee: { expected: 0n, max: 0n },
               hash: '0x01',
               sentAt: 0,
               claimed: new Set(),

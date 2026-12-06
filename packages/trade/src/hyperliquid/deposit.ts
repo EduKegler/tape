@@ -115,9 +115,13 @@ async function bridgeProgress(fetch: typeof globalThis.fetch, sent: SentDeposit)
     : { stage: 'relaying', detail: 'Waiting for Hyperliquid to credit the bridge deposit' }
 }
 
-function firstFrom<T extends { time: number }>(entries: readonly T[], at: number): T | undefined {
+function firstFrom<T extends { time: number }>(
+  entries: readonly T[],
+  at: number,
+  earlierFits: (entry: T) => boolean,
+): T | undefined {
   const byTime = entries.toSorted((left, right) => left.time - right.time)
-  return byTime.find((entry) => entry.time >= at) ?? byTime.at(-1)
+  return byTime.find((entry) => entry.time >= at) ?? byTime.findLast(earlierFits)
 }
 
 /** CCTP credits arrive as a send from Circle's CoreDepositWallet to the perps dex, which Hyperliquid names "". */
@@ -140,7 +144,12 @@ async function cctpProgress(
       && !sent.claimed.has(update.hash)
       && (expected === null || parseUsdc(update.delta.amount ?? '') === expected),
   )
-  const entry = firstFrom(credits, sent.sentAt)
+  const leastCredit = sent.amount - sent.fee.max
+  const entry = firstFrom(credits, sent.sentAt, (update) => {
+    if (expected !== null) return true
+    const credit = parseUsdc(update.delta.amount ?? '')
+    return credit !== null && credit >= leastCredit && credit <= sent.amount
+  })
   const amount = entry?.delta.amount ? parseUsdc(entry.delta.amount) : null
   return entry && amount
     ? { stage: 'credited', amount, at: entry.time, receipt: entry.hash }

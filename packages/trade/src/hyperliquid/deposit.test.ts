@@ -32,10 +32,17 @@ const { burn, iris, ledger } = JSON.parse(
 ) as Recording
 const [booked] = ledger as [Recording['ledger'][number]]
 const complete = iris.COMPLETE.body
+const [signed] = complete.messages as [
+  { decodedMessage: { decodedMessageBody: { maxFee: string; feeExecuted: string } } },
+]
 const sent = (claimed: string[] = []): SentDeposit => ({
   ref: { venue: 'hyperliquid', network: 'mainnet', owner: burn.owner },
   chainId: burn.chainId,
   amount: BigInt(burn.amount),
+  fee: {
+    expected: BigInt(signed.decodedMessage.decodedMessageBody.feeExecuted),
+    max: BigInt(signed.decodedMessage.decodedMessageBody.maxFee),
+  },
   hash: burn.hash,
   sentAt: burn.sentAt,
   claimed: new Set(claimed),
@@ -115,5 +122,29 @@ describe('Hyperliquid CCTP credit', () => {
     const { fetch } = answer(complete, entries)
     expect(await route.progress(io(fetch), sent())).toMatchObject({ stage: 'credited', receipt: '0x03' })
     expect(await route.progress(io(fetch), sent(['0x03']))).toMatchObject({ stage: 'credited', receipt: '0x02' })
+  })
+
+  // The other send is synthetic: an older deposit to the same wallet, booked before this burn went out.
+  const undecoded = { messages: [{ ...signed, decodedMessage: null }] }
+  const earlier = (hash: string, ago: number, amount: string) => ({
+    ...booked,
+    hash,
+    time: burn.sentAt - ago,
+    delta: { ...booked.delta, amount },
+  })
+
+  it('does not credit an earlier send of another amount when Circle has not decoded the fee', async () => {
+    const other = earlier('0xforeign', 300_000, '25.0')
+    expect(await route.progress(io(answer(undecoded, [other]).fetch), sent())).toMatchObject({ stage: 'relaying' })
+    // 663.093537 USDC sent less the 0.348633 maximum fee signed with the burn leaves 662.744904 as the least credit.
+    const short = earlier('0xshort', 300_000, '662.744903')
+    expect(await route.progress(io(answer(undecoded, [short]).fetch), sent())).toMatchObject({ stage: 'relaying' })
+  })
+
+  it('takes an earlier send within the maximum fee when Circle has not decoded the fee', async () => {
+    const own = earlier(booked.hash, 200_000, '662.744904')
+    const other = earlier('0xforeign', 100_000, '25.0')
+    const { fetch } = answer(undecoded, [own, other])
+    expect(await route.progress(io(fetch), sent())).toEqual({ ...credited, at: own.time })
   })
 })
