@@ -266,11 +266,12 @@ describe('orderly orders', () => {
 
   it('keeps a market order inside the price range Orderly allows around the mark', async () => {
     // Orderly's Order Price Limit page: a buy at most mark × (1 + price range), a sell at least mark × (1 - price
-    // range). 1% past the far touch passes 0.94% of a mark at the mid, so the limit stops at the range instead:
-    // 77338.3 × 1.0094 = 78065.28002 down to 78065.2, and 77338.3 × 0.9906 = 76611.31998 up to 76611.4.
+    // range). 1% past the far touch passes 0.94% of a mark at the mid, so the limit stops inside the range, at nine
+    // tenths of it, which leaves room for the mark to move before the order lands:
+    // 77338.3 × 1.00846 = 77992.582018 down to 77992.5, and 77338.3 × 0.99154 = 76684.017982 up to 76684.1.
     const cases = [
-      ['buy', 'BUY', '78065.2'],
-      ['sell', 'SELL', '76611.4'],
+      ['buy', 'BUY', '77992.5'],
+      ['sell', 'SELL', '76684.1'],
     ] as const
     for (const [side, wire, limit] of cases) {
       const { ctx, sent } = marketAt('77338.3')
@@ -282,7 +283,7 @@ describe('orderly orders', () => {
     }
   })
 
-  it('never prices a market order past the slippage or past the price range around the mark', async () => {
+  it('never prices a market order past the slippage or past nine tenths of the price range around the mark', async () => {
     const tenths = (units: number) => `${Math.floor(units / 10)}.${units % 10}`
     await fc.assert(
       fc.asyncProperty(
@@ -304,10 +305,11 @@ describe('orderly orders', () => {
           await orderly.execute(ctx, { kind: 'place', intent })
           const price = Math.round(Number(/"order_price":([\d.]+)/.exec(sent.at(-1)?.body ?? '')?.[1]) * 10)
           const sign = side === 'buy' ? 1 : -1
-          const rangeLimit = side === 'buy' ? mark * 10_094 : mark * 9_906
+          // Nine tenths of the 0.94% range: 0.846%.
+          const rangeLimit = side === 'buy' ? mark * 100_846 : mark * 99_154
           const slippageLimit = far * (10_000 + sign * slippage)
           expect({
-            insideRange: sign * (rangeLimit - price * 10_000) >= 0,
+            insideRange: sign * (rangeLimit - price * 100_000) >= 0,
             insideSlippage: sign * (slippageLimit - price * 10_000) >= 0,
           }).toEqual({ insideRange: true, insideSlippage: true })
         },
