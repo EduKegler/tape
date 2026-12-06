@@ -58,7 +58,7 @@ export function Table<T>({
                 onKeyDown={onRowClick && ((event) => event.key === 'Enter' && onRowClick(row))}
                 className={`${
                   isCurrent
-                    ? `h-7.5 cursor-pointer border-t border-rule text-level2 hover:bg-level1/5 aria-current:bg-raised aria-current:text-level1 aria-current:inset-shadow-current`
+                    ? `h-7.5 cursor-pointer border-t border-rule text-level2 hover:bg-level1/5 focus-visible:-outline-offset-2! aria-current:bg-raised aria-current:text-level1 aria-current:inset-shadow-current`
                     : `h-7.5 border-t border-rule text-level2`
                 } ${rowClass?.(row) ?? ''}`}
               >

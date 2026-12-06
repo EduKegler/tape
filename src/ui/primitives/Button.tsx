@@ -22,14 +22,14 @@ const classes = {
     'h-6 px-1 text-base font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:text-level1 aria-pressed:inset-shadow-selected',
   pill: 'h-8 rounded-sm px-3 text-sm font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:bg-raised aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:bg-raised aria-pressed:text-level1 aria-pressed:inset-shadow-selected',
   chip: 'h-6 rounded-sm px-2 text-sm font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:bg-raised aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:bg-raised aria-pressed:text-level1 aria-pressed:inset-shadow-selected aria-selected:bg-raised aria-selected:text-level1 aria-selected:inset-shadow-selected',
-  tab: 'text-base font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:text-level1 aria-pressed:inset-shadow-selected',
+  tab: 'text-base font-medium whitespace-nowrap text-level3 hover:text-level1 focus-visible:-outline-offset-2! aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:text-level1 aria-pressed:inset-shadow-selected',
   'side-buy':
     'h-8 rounded-md text-base font-semibold capitalize not-aria-pressed:text-level2 not-aria-pressed:hover:text-level1 aria-pressed:bg-bid aria-pressed:text-ink-contrast',
   'side-sell':
     'h-8 rounded-md text-base font-semibold capitalize not-aria-pressed:text-level2 not-aria-pressed:hover:text-level1 aria-pressed:bg-ask aria-pressed:text-ink-contrast',
   option:
     'group relative flex h-15 w-full items-center gap-3 overflow-hidden rounded-lg bg-option px-3 text-left after:pointer-events-none after:absolute after:inset-0 after:-translate-x-full after:bg-linear-100 after:from-transparent after:from-30% after:via-accent/10 after:to-transparent after:to-70% hover:bg-option-hover hover:after:translate-x-full motion-safe:transition-colors motion-safe:hover:after:transition-transform motion-safe:hover:after:duration-sheen motion-safe:hover:after:ease-out',
-  row: 'text-left text-level2 hover:bg-level1/5 aria-current:text-level1',
+  row: 'text-left text-level2 hover:bg-level1/5 focus-visible:-outline-offset-2! aria-current:text-level1',
 }
 
 const sizes = {

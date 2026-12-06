@@ -331,7 +331,7 @@ Compact and literal. Heights follow three sizes: 1.5rem, 2rem and 2.5rem.
 - **Bid / Ask:** the submit of a close or a move, filled with the side of the order it sends and graphite text, 2.25rem tall and full width in its popover.
 - **Chip:** small pills, 1.5rem tall, level3 text; the checked one lifts to raised with level1 text and the selected underline. They pick a share, a close type or a scope inside a popover.
 - **Quiet and link:** level3 text that turns level1 on hover; a link is level1 and underlined. An action inside a sentence, such as Cancel beside an armed leg, is level1 500 with no underline.
-- **Focus:** the global 2px off-white ring at a 2px offset.
+- **Focus:** the global 2px off-white ring at a 2px offset. Rows and tabs inside a container that clips, such as book and trade rows, Venues rows, the venue strip's tabs and the title-bar tabs, draw the same ring inside, at a -2px offset.
 
 ### Side switch
 - **Track:** the well fill with the large radius and 0.25rem padding.
@@ -448,7 +448,7 @@ Moving money in is as rare as moving it out, and takes longer: the wallet sends,
 - **Do** show old data in amber with its age, and keep it readable.
 - **Do** give side a word or a mark besides its color.
 - **Do** take color, type size, weight, radius, z-index, duration and animation from the tokens in `src/styles.css`, and spacing from `SPACING_STEPS`.
-- **Do** keep the global focus ring: 2px off-white at a 2px offset.
+- **Do** keep the global focus ring: 2px off-white at a 2px offset, drawn inside rows and tabs whose container clips it.
 
 ### Don't:
 - **Don't** use the accent for market data or for emphasis. It is the trader's.
