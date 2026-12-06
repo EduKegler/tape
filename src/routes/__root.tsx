@@ -10,6 +10,7 @@ import { ConnectProvider } from '#/wallet/Connect'
 import { useErrorReports, usePageViews } from '#/analytics/track'
 import { SITE_DESCRIPTION, notFoundHead } from '#/seo'
 import { NETWORK } from '#/site'
+import { RouteAnnouncer } from '#/ui/RouteAnnouncer'
 import TanStackQueryDevtools from '../integrations/tanstack-query/devtools'
 
 import appCss from '../styles.css?url'
@@ -60,6 +61,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
             <HubProvider>{children}</HubProvider>
           </ConnectProvider>
         </WagmiProvider>
+        <RouteAnnouncer />
         <TanStackDevtools
           config={{
             position: 'bottom-right',
