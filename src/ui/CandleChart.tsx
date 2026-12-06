@@ -359,7 +359,7 @@ export function CandleChart({
 function Ohlc({ bar, decimals, name }: { bar: Bar; decimals: number; name: string }) {
   return (
     <div role="group" aria-label={name}>
-      <dl className="flex gap-3 text-sm">
+      <dl className="flex flex-wrap gap-x-3 text-sm lg:flex-nowrap">
         {(
           [
             ['O', 'Open', formatPrice(bar.open, decimals)],
