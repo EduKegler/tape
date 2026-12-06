@@ -36,7 +36,7 @@ export function Anchored({
                 <path d="M0 0 6 6 12 0" className="fill-raised stroke-rule" />
               </svg>
             </BasePopover.Arrow>
-            {children}
+            <div className="max-h-(--available-height) overflow-y-auto">{children}</div>
           </BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>

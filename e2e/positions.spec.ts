@@ -5,6 +5,7 @@ import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, s
 import { washedText } from './contrast'
 import { ACCEPTED, UNKNOWN_OID, fakeHyperliquid, replyOf, resting } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
+import { INSIDE, ZOOMED_IN, crossedEdges, sideways } from './reflow'
 
 const UNIVERSE = (
   JSON.parse(
@@ -1080,3 +1081,18 @@ for (const motion of ['no-preference', 'reduce'] as const)
     // WCAG 2.2 1.4.3: 4.5:1 for text under 24px, and every text in a position row is 12px.
     expect(texts.filter(({ ratio }) => ratio < 4.5)).toEqual([])
   })
+
+test('at 320 px an open position neither widens the page nor pushes the close panel off screen', async ({
+  page,
+  network,
+  wallet: _wallet,
+}) => {
+  const { account } = await holding(page, network, [BTC_LONG], [])
+  await page.setViewportSize(ZOOMED_IN)
+  expect(await sideways(page)).toBe(0)
+  await account.getByRole('button', { name: 'Close', exact: true }).click()
+  const close = page.getByRole('dialog', { name: /^BTC Long/ })
+  await expect(close).toBeVisible()
+  await settled(page)
+  expect(await crossedEdges(close)).toEqual(INSIDE)
+})
