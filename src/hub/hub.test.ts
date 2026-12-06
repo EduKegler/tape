@@ -510,6 +510,45 @@ describe('hub', () => {
     hub.dispose()
   })
 
+  it('tells a tab that opens a market while its venue socket is down that it waits for the venue, then goes live', async () => {
+    const { hub, sockets } = setup({ openAtOnce: false })
+    const tab = openTab(hub, 'a')
+    tab.want([bookTopic(btc('hyperliquid'))])
+    await vi.advanceTimersByTimeAsync(1100)
+    sockets[0]!.onopen!()
+    sockets[0]!.onmessage!(hyperliquidBook('BTC'))
+    await vi.advanceTimersByTimeAsync(300)
+    sockets[0]!.onclose!()
+
+    const eth = marketKey('hyperliquid', 'ETH' as Base)
+    const keys = [`book|${eth}|1`, `trades|${eth}`, `depth|${eth}`]
+    tab.want([bookTopic(eth), { kind: 'trades', market: eth }, { kind: 'depth', market: eth }])
+    await vi.advanceTimersByTimeAsync(300)
+    for (const key of keys) expect(tab.frames.get(key)).toMatchObject({ status: 'stale', liveAt: null })
+
+    await vi.advanceTimersByTimeAsync(3000)
+    sockets.at(-1)!.onopen!()
+    sockets.at(-1)!.onmessage!(hyperliquidBook('ETH'))
+    await vi.advanceTimersByTimeAsync(300)
+    for (const key of keys) expect(tab.frames.get(key)).toMatchObject({ status: 'live' })
+    hub.dispose()
+  })
+
+  it('sends nothing for a new market while its venue socket first connects, and waits for the venue once it fails', async () => {
+    const { hub, sockets } = setup({ openAtOnce: false })
+    const tab = openTab(hub, 'a')
+    const key = `book|${btc('hyperliquid')}|1`
+    tab.want([bookTopic(btc('hyperliquid'))])
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(sockets).toHaveLength(1)
+    expect(tab.frames.get(key)).toBeUndefined()
+
+    sockets[0]!.onclose!()
+    await vi.advanceTimersByTimeAsync(300)
+    expect(tab.frames.get(key)).toMatchObject({ status: 'stale', liveAt: null })
+    hub.dispose()
+  })
+
   it('keeps a dYdX book off live when its snapshot lands after a held resubscribe', async () => {
     const { hub, sockets } = setup()
     const tab = openTab(hub, 'a')
