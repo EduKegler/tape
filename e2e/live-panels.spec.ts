@@ -111,3 +111,25 @@ test('the candle chart reads by keyboard, with the legend on the candle under th
   await expect(plot).toBeFocused()
   await expectAccessible(page)
 })
+
+test('the candle chart legend follows the pointer, and Escape clears the crosshair', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const chart = panel(page, 'Chart')
+  const plot = chart.getByRole('group', { name: /^BTC-\w+ 1m candles, Hyperliquid$/ })
+  // lightweight-charts draws its pane, price axis and time axis on separate canvases; the pane is the largest.
+  const pane = await plot.evaluate((host) => {
+    const [largest] = [...host.querySelectorAll('canvas')]
+      .map((canvas) => canvas.getBoundingClientRect())
+      .sort((left, right) => right.width * right.height - left.width * left.height)
+    const box = largest ?? new DOMRect()
+    return { left: box.left, top: box.top, width: box.width, height: box.height }
+  })
+  expect(pane.width, 'the chart drew no pane').toBeGreaterThan(0)
+  // With barSpacing 10 and rightOffset 3 the latest bar sits 35 px in from the pane's right edge, so 55 px in is two bars older.
+  await page.mouse.move(pane.left + pane.width - 55, pane.top + pane.height / 2)
+  const older = chart.getByRole('group', { name: /^Candle / })
+  await expect(older).toBeVisible()
+  expect(SNAPSHOT_BARS).toContainEqual(await older.getByRole('definition').allTextContents())
+  await page.keyboard.press('Escape')
+  await expect(chart.getByRole('group', { name: 'Latest candle' })).toBeVisible()
+})

@@ -131,7 +131,32 @@ export function CandleChart({
     })
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } })
     series.current = { chart, candles, volume, last, lastTime: 0 }
+    chart.subscribeCrosshairMove((param) => {
+      pointer.current = param.point !== undefined
+      const candle = param.seriesData.get(candles)
+      const traded = param.seriesData.get(volume)
+      setShown(
+        candle && 'open' in candle && traded && 'value' in traded && typeof param.time === 'number'
+          ? {
+              time: param.time,
+              open: candle.open,
+              high: candle.high,
+              low: candle.low,
+              close: candle.close,
+              volume: traded.value,
+            }
+          : null,
+      )
+    })
+    const dismiss = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || !pointer.current) return
+      pointer.current = false
+      chart.clearCrosshairPosition()
+      setShown(null)
+    }
+    window.addEventListener('keydown', dismiss)
     return () => {
+      window.removeEventListener('keydown', dismiss)
       series.current = null
       chart.remove()
     }
