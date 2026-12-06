@@ -18,7 +18,7 @@ const classes = {
   link: 'text-level1 underline underline-offset-2 disabled:opacity-40',
   toggle:
     'h-6 px-1 text-base font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:text-level1 aria-pressed:inset-shadow-selected',
-  pill: 'h-8 rounded-sm px-3 text-sm font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:bg-raised aria-checked:text-level1 aria-pressed:bg-raised aria-pressed:text-level1',
+  pill: 'h-8 rounded-sm px-3 text-sm font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:bg-raised aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:bg-raised aria-pressed:text-level1 aria-pressed:inset-shadow-selected',
   chip: 'h-6 rounded-sm px-2 text-sm font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:bg-raised aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:bg-raised aria-pressed:text-level1 aria-pressed:inset-shadow-selected aria-selected:bg-raised aria-selected:text-level1 aria-selected:inset-shadow-selected',
   tab: 'text-base font-medium whitespace-nowrap text-level3 hover:text-level1 aria-checked:text-level1 aria-checked:inset-shadow-selected aria-pressed:text-level1 aria-pressed:inset-shadow-selected',
   'side-buy':
