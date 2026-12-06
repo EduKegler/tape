@@ -3,6 +3,19 @@ import { expect, expectAccessible, openMarket, panel, test } from './fixtures'
 
 test.use({ timezoneId: 'UTC' })
 
+/**
+ * The six bars of hyperliquid.candleSnapshot.json, 01:34 to 01:39 UTC, as the legend prints open, high, low, close and
+ * volume. The volumes 33.77859, 3.98612, 44.77725, 8.1322, 14.29763 and 12.60585 round to two places, as the chart's axis does.
+ */
+const SNAPSHOT_BARS = [
+  ['80,715', '80,722', '80,656', '80,682', '33.78'],
+  ['80,682', '80,707', '80,655', '80,656', '3.99'],
+  ['80,656', '80,656', '80,620', '80,645', '44.78'],
+  ['80,645', '80,696', '80,645', '80,690', '8.13'],
+  ['80,691', '80,692', '80,595', '80,596', '14.3'],
+  ['80,596', '80,614', '80,581', '80,609', '12.61'],
+]
+
 const ticker = (page: Page) => page.getByRole('banner').getByRole('definition')
 
 test('the ticker shows the last trade and the perp stats Hyperliquid recorded', async ({ page }) => {
@@ -72,7 +85,29 @@ test('changing the interval reloads the candle history for it', async ({ page })
   await history
   await expect(page).toHaveURL(/[?&]interval=1h(&|$)/)
   await expect(chart.getByRole('radio', { name: '1h', exact: true })).toBeChecked()
-  await expect(chart.getByLabel('Latest candle').getByRole('definition')).toHaveCount(4)
+  await expect(chart.getByLabel('Latest candle').getByRole('definition')).toHaveCount(5)
   await expect(chart.getByText('Could not load history.')).toBeHidden()
+  await expectAccessible(page)
+})
+
+test('the candle chart reads by keyboard, with the legend on the candle under the crosshair', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const chart = panel(page, 'Chart')
+  const plot = chart.getByRole('group', { name: /^BTC-\w+ 1m candles, Hyperliquid$/ })
+  // Highest high 80,722 (01:34), lowest low 80,581 (01:39), first open 80,715 and last close 80,609,
+  // so (80,609 - 80,715) / 80,715 = -0.13%.
+  await expect(plot).toHaveAccessibleDescription(
+    /^6 candles\. High 80,722, low 80,581, change -0\.13% from the first open to the last close\. /,
+  )
+  await plot.focus()
+  await page.keyboard.press('Home')
+  const legend = chart.getByRole('group', { name: /^Candle / })
+  await expect(legend.getByRole('definition')).toHaveText(SNAPSHOT_BARS[0] ?? [])
+  await expect(chart.getByText(/: open 80,715, high 80,722, low 80,656, close 80,682$/)).toBeAttached()
+  await page.keyboard.press('ArrowRight')
+  await expect(legend.getByRole('definition')).toHaveText(SNAPSHOT_BARS[1] ?? [])
+  await page.keyboard.press('Escape')
+  await expect(chart.getByRole('group', { name: 'Latest candle' })).toBeVisible()
+  await expect(plot).toBeFocused()
   await expectAccessible(page)
 })

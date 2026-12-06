@@ -347,7 +347,7 @@ Compact and literal. Heights follow three sizes: 1.5rem, 2rem and 2.5rem.
 - **Background:** graphite.
 - **Shadow Strategy:** none, see Elevation & Depth.
 - **Border:** none outside. A rule line under the 2.625rem title row.
-- **Title row:** title in level1 semibold, the panel state line beside it, controls on the right. The chart shows its intervals and the latest candle's OHLC in place of the title. The ticket and Account fold their title into their first row, the order types and the account tabs, and keep it as a hidden heading.
+- **Title row:** title in level1 semibold, the panel state line beside it, controls on the right. The chart shows its intervals and the OHLC of the candle under the crosshair, or of the latest candle, in place of the title. The ticket and Account fold their title into their first row, the order types and the account tabs, and keep it as a hidden heading.
 - **Read only ticket:** a venue the build sends no orders on keeps the title row and no form. Centered, Read only in 18px 600 level1, one 12px level2 line that says the venue can't be traded in Tape, and a link on the option fill to the first venue that sends orders. It never says why. Account says the venue is read only in its empty text.
 
 ### Inputs / Fields
