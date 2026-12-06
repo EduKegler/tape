@@ -205,6 +205,28 @@ test('a deposit the wallet fails to send after the approval says it was not sent
   expect(chains.unanswered()).toEqual([])
 })
 
+test('an approval the chain reverts deposits nothing and says so', async ({ page, wallet }) => {
+  const approval = `0x${'a1'.repeat(32)}` as const
+  wallet.holdSends()
+  const { dialog, chains, amount } = await openDeposit(page, true)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
+  chains.mine(approval, 'reverted')
+  wallet.answerSend(approval)
+  await page.clock.fastForward(5_000)
+
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'The deposit was not sent.The approval reverted. Nothing was deposited',
+  )
+  expect(wallet.askedFor('send').map((asked) => asked.tx.to)).toEqual([USDC])
+  await expect(
+    dialog.getByRole('region', { name: 'Deposit slip' }).getByRole('heading', { name: 'Deposit draft' }),
+  ).toBeVisible()
+  await expect(dialog.getByRole('region', { name: 'Recent deposits' })).toHaveCount(0)
+  expect(chains.unanswered()).toEqual([])
+})
+
 test('a receipt kept before Tape stored the LayerZero fee still opens', async ({ page, wallet }) => {
   const storedBeforeTheFee = {
     chainId: ARBITRUM_SEPOLIA,

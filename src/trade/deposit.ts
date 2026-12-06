@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useBalance, useBytecode, useEstimateFeesPerGas, useReadContract, useReadContracts } from 'wagmi'
-import { estimateGas, getPublicClient, waitForTransactionReceipt } from 'wagmi/actions'
+import { estimateGas, getPublicClient } from 'wagmi/actions'
 import { BaseError, ExecutionRevertedError, erc20Abi, isHex, numberToHex } from 'viem'
 import type { Address, Chain, Client, Hex, Transport } from 'viem'
 import { estimateL1Fee } from 'viem/op-stack'
@@ -173,6 +173,9 @@ interface DepositRequest {
 
 const DEPOSIT = { kind: 'deposit' } as const
 
+// wagmi's waitForTransactionReceipt throws on a reverted receipt, and viem's returns it for Tape to read.
+const receiptClient = (chainId: number) => getPublicClient(wagmiConfig, { chainId: toChainId(chainId) })
+
 export type SendStep = 'approving' | 'approval' | 'signing'
 
 /** Sends the calls from the route's chain, waiting for an approval to land before the deposit. Hands over the deposit's hash once the wallet sends it. */
@@ -208,10 +211,7 @@ export function useSendDeposit(ref: AccountRef) {
           setStep('approving')
           const approval = await send(call)
           setStep('approval')
-          const receipt = await waitForTransactionReceipt(wagmiConfig, {
-            chainId: toChainId(route.chainId),
-            hash: approval,
-          })
+          const receipt = await receiptClient(route.chainId).waitForTransactionReceipt({ hash: approval })
           if (receipt.status !== 'success') throw new Error('The approval reverted. Nothing was deposited')
           approved = true
           await queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === 'readContract' })
@@ -299,9 +299,7 @@ export function useDepositStatuses(
           watched(record) && record.gasPaid === null
             ? async () => {
                 const seen = { dropped: false }
-                // wagmi's waitForTransactionReceipt throws on a reverted receipt, which a retrying query never stores.
-                const chain = getPublicClient(wagmiConfig, { chainId: toChainId(record.chainId) })
-                const receipt = await chain.waitForTransactionReceipt({
+                const receipt = await receiptClient(record.chainId).waitForTransactionReceipt({
                   hash: sentHash(record),
                   onReplaced: ({ reason, transaction }) => {
                     if (reason === 'repriced') updateDeposit(ref, record.hash, { replacement: transaction.hash })
