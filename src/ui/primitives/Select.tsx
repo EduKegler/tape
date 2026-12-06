@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ErrorMark } from '../ErrorMark'
 
-const looks = {
+export const selectLooks = {
   sm: 'h-6 rounded-md bg-raised pr-6 pl-2 text-sm font-medium',
   md: 'h-9 rounded-md border border-edge bg-surface pr-7 pl-3 text-sm font-medium',
   filter: 'h-9 rounded-md border border-edge bg-inset pr-7 pl-3 text-sm',
@@ -14,7 +14,7 @@ export function Select({
   error,
   ...props
 }: {
-  size: keyof typeof looks
+  size: keyof typeof selectLooks
   value: string | number | undefined
   onChange: (value: string) => void
   children: ReactNode
@@ -30,7 +30,7 @@ export function Select({
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={message}
-          className={`appearance-none text-level1 disabled:opacity-40 aria-invalid:border-err ${looks[size]}`}
+          className={`appearance-none text-level1 disabled:opacity-40 aria-invalid:border-err ${selectLooks[size]}`}
         />
         <svg
           aria-hidden

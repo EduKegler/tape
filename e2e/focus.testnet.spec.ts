@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
+import { fakeChains } from './chain'
 import { connectWallet, deferred, expect, openMarket, panel, test } from './fixtures'
 import { ACCEPTED, fakeHyperliquid, replyOf, resting } from './hyperliquid'
 import type { Answer } from './hyperliquid'
@@ -167,4 +168,20 @@ test('a revoke that goes through moves focus to the account tab', async ({ page,
   await account.getByRole('button', { name: 'Revoke key' }).press('Enter')
   await expect(ticket.getByRole('button', { name: 'Enable trading' })).toBeVisible()
   await expect(account.getByRole('radio', { name: /^Positions/ })).toBeFocused()
+})
+
+test('typing or an arrow on the closed network picker asks the wallet for nothing', async ({ page, wallet }) => {
+  await fakeHyperliquid(page, 'testnet')
+  await fakeChains(page, 'testnet')
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const banner = page.getByRole('banner')
+  await connectWallet(page, banner.getByRole('button', { name: 'Connect', exact: true }))
+  const network = banner.getByRole('combobox', { name: 'Network' })
+  await network.focus()
+  await page.keyboard.press('s')
+  await page.keyboard.press('ArrowDown')
+  await page.getByRole('option', { name: 'Arbitrum Sepolia' }).press('Enter')
+  await expect.poll(() => wallet.askedFor('add-chain').map((ask) => ask.to)).toContain(421614)
+  expect(wallet.askedFor('add-chain').map((ask) => ask.to)).toEqual([421614])
+  expect(wallet.askedFor('switch-chain')).toEqual([])
 })
