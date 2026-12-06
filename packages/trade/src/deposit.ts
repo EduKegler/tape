@@ -74,6 +74,8 @@ export interface SentDeposit {
   readonly ref: AccountRef
   readonly chainId: number
   readonly amount: bigint
+  /** What the route quoted before the wallet signed. A CCTP burn lets Circle take at most `max`. */
+  readonly fee: DepositFee
   readonly hash: Hex
   readonly sentAt: number
   /** Venue records that other deposits of this account were already credited with. */

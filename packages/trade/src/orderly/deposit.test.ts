@@ -243,6 +243,7 @@ describe('Orderly deposit credit', () => {
     ref: { venue: 'orderly', network: 'mainnet', owner: recorded.owner },
     chainId: 42161,
     amount: recorded.amount,
+    fee: { expected: 0n, max: 0n },
     hash,
     sentAt: 1_793_400_000_000,
     claimed: new Set(),
