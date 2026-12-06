@@ -23,3 +23,13 @@ test('at 320 px the connect panel stays inside the window', async ({ page }) => 
   await close.scrollIntoViewIfNeeded()
   await expect(close).toBeInViewport()
 })
+
+for (const size of [
+  { width: 640, height: 400 },
+  { width: 768, height: 1024 },
+])
+  test(`at ${size.width} px the venue strip shows each tab whole`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await openMarket(page, '/hyperliquid/BTC?interval=1m')
+    expect(await cutText(page.getByRole('navigation', { name: 'Venue' }))).toEqual([])
+  })

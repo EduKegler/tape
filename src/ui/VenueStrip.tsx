@@ -19,7 +19,7 @@ export function VenueStrip({ base, current }: { base: Base; current: VenueId }) 
   return (
     <nav
       aria-label="Venue"
-      className="mx-2.5 mt-2.5 grid shrink-0 overflow-hidden rounded-lg bg-surface sm:flex sm:h-13.5 wide:h-14.75"
+      className="mx-2.5 mt-2.5 grid shrink-0 overflow-hidden rounded-lg bg-surface lg:flex lg:h-13.5 wide:h-14.75"
     >
       {VENUE_IDS.map((venueId) => (
         <Tab
@@ -66,7 +66,7 @@ function Tab({
       search={(search) => search}
       aria-current={current ? 'page' : undefined}
       data-lifting={lifting || undefined}
-      className="group relative flex min-w-0 items-center gap-2.5 border-rule px-4 py-2 text-level3 not-last:border-b hover:bg-raised aria-[current=page]:bg-venue-tab aria-[current=page]:inset-shadow-venue sm:flex-1 sm:py-0 sm:not-last:border-r sm:not-last:border-b-0"
+      className="group relative flex min-w-0 items-center gap-2.5 border-rule px-4 py-2 text-level3 not-last:border-b hover:bg-raised aria-[current=page]:bg-venue-tab aria-[current=page]:inset-shadow-venue lg:flex-1 lg:py-0 lg:not-last:border-r lg:not-last:border-b-0"
     >
       {lifts > 0 && (
         <span
@@ -82,7 +82,9 @@ function Tab({
             <VenueLogo venue={venue} size={13} mono={!current} />
           </span>
           {sendsOrders(venue) ? (
-            <span className={`truncate text-xs group-data-lifting:text-level1 ${LABEL}`}>{VENUES[venue].chain}</span>
+            <span className={`-my-1 truncate py-1 text-xs group-data-lifting:text-level1 ${LABEL}`}>
+              {VENUES[venue].chain}
+            </span>
           ) : (
             <span className="self-start rounded-sm bg-level1/12 px-1.5 py-0.5 text-xs/none font-medium whitespace-nowrap text-level1">
               Read only
