@@ -18,6 +18,7 @@ import { domainOf } from './ruler-layout'
 import type { Domain } from './ruler-layout'
 import { ErrorMark } from './ErrorMark'
 import { OrderNote } from './TradeNote'
+import { HeldSendButton, useHeldSend } from './HeldSend'
 import { formatSigned } from './format'
 import { armedLeg, plainPrice, shownPrice, typed, useTouch } from './manage'
 import type { Touch } from './manage'
@@ -309,7 +310,7 @@ function Close(ctx: Ctx & { readonly touch: Touch | null }) {
   const [size, setSize] = useState(() => held(spec, position))
   const [how, setHow] = useState<How>('market')
   const [limit, setLimit] = useState('')
-  const busy = last.pending || inFlight.length > 0
+  const hold = useHeldSend(last, inFlight.length > 0, JSON.stringify([size, how, limit]))
   const long = position.side === 'long'
   const limitError = how === 'limit' ? (limit ? checkPrice(spec, limit) : 'Drag the limit or type a price') : undefined
   const exit = (): CloseExit | null => {
@@ -471,18 +472,17 @@ function Close(ctx: Ctx & { readonly touch: Touch | null }) {
       </div>
       <div className="flex flex-col gap-2 px-3 pb-3">
         <OrderNote error={last.error} outcome={last.outcome} lookup={last.lookup} />
-        <Button
+        <HeldSendButton
+          phase={hold.phase}
           look={long ? 'ask' : 'bid'}
-          size="tall"
-          className="w-full"
-          disabled={Boolean(error) || busy || !sent}
-          onClick={() => {
+          label={error ? 'Close' : `Close ${size} ${spec.base} ${at}`}
+          disabled={Boolean(error) || !sent}
+          onSend={() => {
             const intent = sent && closing !== null ? closeIntent(spec, position, sent, closing) : null
-            if (intent) run({ kind: 'place', intent })
+            if (intent) hold.markSent(run({ kind: 'place', intent }))
           }}
-        >
-          {busy ? 'Sending…' : error ? 'Close' : `Close ${size} ${spec.base} ${at}`}
-        </Button>
+          onAskAgain={last.lookup?.askAgain ?? null}
+        />
       </div>
     </>
   )

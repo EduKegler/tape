@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
 import { connectWallet, deferred, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
-import { ACCEPTED, fakeHyperliquid, replyOf, resting } from './hyperliquid'
+import { ACCEPTED, UNKNOWN_OID, fakeHyperliquid, replyOf, resting } from './hyperliquid'
 import type { Answer, ExchangeBody } from './hyperliquid'
 
 const UNIVERSE = (
@@ -538,6 +538,70 @@ test(
 
     answer.resolve(replyOf('close'))
     await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
+  },
+)
+
+test(
+  'a close with no answer holds the close while the venue is asked, and offers it again once the venue lacks it',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet, consoleErrors }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    onWrite(hyperliquid, { abort: 'timedout' }, {})
+    const status = deferred<unknown>()
+    const asked: string[] = []
+    hyperliquid.orderStatus = (cloid) => {
+      asked.push(cloid)
+      return status.promise
+    }
+    await account.getByRole('button', { name: 'Close', exact: true }).click()
+    const close = page.getByRole('dialog', { name: /^BTC Long/ })
+    await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
+
+    await expect(close.getByRole('alert')).toContainText('Asking the venue for this order…')
+    await expect.poll(() => asked).toHaveLength(1)
+    await expect(close.getByRole('button', { name: 'Checking the venue…' })).toBeDisabled()
+    await expect(close.getByRole('button', { name: 'Close 0.01000 BTC at market' })).toHaveCount(0)
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
+
+    status.resolve(UNKNOWN_OID)
+    await expect(close.getByRole('alert')).toContainText('The venue does not show this order.')
+    onWrite(hyperliquid, replyOf('close'), { clearinghouseState: state([]) })
+    await close.getByRole('button', { name: 'Send again: Close 0.01000 BTC at market' }).click()
+    await expect.poll(() => writes(hyperliquid.sent).length).toBe(2)
+    expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
+  },
+)
+
+test(
+  'a close whose lookup fails sends nothing more, and Ask again asks the venue once more',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet, consoleErrors }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    onWrite(hyperliquid, { abort: 'timedout' }, {})
+    const asked: string[] = []
+    hyperliquid.orderStatus = (cloid) => {
+      asked.push(cloid)
+      return {}
+    }
+    await account.getByRole('button', { name: 'Close', exact: true }).click()
+    const close = page.getByRole('dialog', { name: /^BTC Long/ })
+    await close.getByRole('button', { name: 'Close 0.01000 BTC at market' }).click()
+
+    const alert = close.getByRole('alert')
+    await expect(alert).toContainText('Could not ask the venue about this order. The venue did not answer.')
+    await expect(close.getByRole('button', { name: 'Close 0.01000 BTC at market' })).toHaveCount(0)
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
+
+    hyperliquid.orderStatus = (cloid) => {
+      asked.push(cloid)
+      return UNKNOWN_OID
+    }
+    await close.getByRole('button', { name: 'Ask again' }).click()
+    await expect.poll(() => asked).toHaveLength(2)
+    await expect(alert).toContainText('The venue does not show this order. Hyperliquid answered unknownOid')
+    await expect(close.getByRole('button', { name: 'Send again: Close 0.01000 BTC at market' })).toBeEnabled()
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
+    expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
   },
 )
 
