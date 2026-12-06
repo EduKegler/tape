@@ -14,6 +14,7 @@ import { domainOf } from './ruler-layout'
 import type { Domain } from './ruler-layout'
 import { ErrorMark } from './ErrorMark'
 import { OrderNote } from './TradeNote'
+import { HeldSendButton, useHeldSend } from './HeldSend'
 import { ordered, plainPrice, shownPrice, shownSize, typed, useTouch } from './manage'
 
 const KEY_TICKS = 5
@@ -56,6 +57,7 @@ export function MovePanel({
     )
   const [domain, setDomain] = useState<Domain>(() => fit([]))
   const busy = last.pending || inFlight.length > 0
+  const hold = useHeldSend(last, inFlight.length > 0, JSON.stringify([price, typedSize]))
   const exit = order.exit
   const picked = typed(price)
   const priceError = checkPrice(spec, price)
@@ -84,11 +86,13 @@ export function MovePanel({
   const short = exit ? exit.kind.toUpperCase() : order.side === 'buy' ? 'Buy' : 'Sell'
   const send = () => {
     if (exit && position) {
-      run({
-        kind: 'protect',
-        intent: moveLegIntent(spec, position, { ref: order.ref, size: order.size, exit }, parsePx(price, spec.scale)),
-      })
-    } else if (built?.ok) run({ kind: 'modify', order: order.ref, intent: built.intent })
+      hold.markSent(
+        run({
+          kind: 'protect',
+          intent: moveLegIntent(spec, position, { ref: order.ref, size: order.size, exit }, parsePx(price, spec.scale)),
+        }),
+      )
+    } else if (built?.ok) hold.markSent(run({ kind: 'modify', order: order.ref, intent: built.intent }))
   }
   return (
     <>
@@ -176,15 +180,14 @@ export function MovePanel({
       </div>
       <div className="flex flex-col gap-2 px-3 pb-3">
         <OrderNote error={last.error} outcome={last.outcome} lookup={last.lookup} />
-        <Button
+        <HeldSendButton
+          phase={hold.phase}
           look={order.side === 'buy' ? 'bid' : 'ask'}
-          size="tall"
-          className="w-full"
-          disabled={Boolean(error) || !changed || busy || (exit !== null && position === null)}
-          onClick={send}
-        >
-          {busy ? 'Sending…' : changed && !error ? `Move to ${shownPrice(spec, picked)}` : 'Move order'}
-        </Button>
+          label={changed && !error ? `Move to ${shownPrice(spec, picked)}` : 'Move order'}
+          disabled={Boolean(error) || !changed || (exit !== null && position === null)}
+          onSend={send}
+          onAskAgain={last.lookup?.askAgain ?? null}
+        />
       </div>
     </>
   )

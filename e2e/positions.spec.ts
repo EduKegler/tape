@@ -648,6 +648,37 @@ test(
 )
 
 test(
+  'a move with no answer holds while the venue is asked, and for good once the venue has the order',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet, consoleErrors }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [RESTING])
+    await account.getByRole('radio', { name: 'Orders 1' }).click()
+    await account.getByRole('button', { name: 'Move', exact: true }).click()
+    const move = page.getByRole('dialog', { name: 'Move BTC Buy limit' })
+    onWrite(hyperliquid, { abort: 'timedout' }, {})
+    const status = deferred<unknown>()
+    const asked: string[] = []
+    hyperliquid.orderStatus = (cloid) => {
+      asked.push(cloid)
+      return status.promise
+    }
+    await move.getByRole('textbox', { name: 'Price', exact: true }).fill('70500')
+    await move.getByRole('button', { name: 'Move to 70,500' }).click()
+
+    await expect(move.getByRole('alert')).toContainText('Asking the venue for this order…')
+    await expect.poll(() => asked).toHaveLength(1)
+    await expect(move.getByRole('button', { name: 'Checking the venue…' })).toBeDisabled()
+    await expect(move.getByRole('button', { name: 'Move to 70,500' })).toHaveCount(0)
+
+    status.resolve({ status: 'order', order: { status: 'open', order: { oid: 41 } } })
+    await expect(move.getByRole('alert')).toContainText('The venue has this order.')
+    await expect(move.getByRole('button', { name: 'The venue has this order' })).toBeDisabled()
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
+    expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
+  },
+)
+
+test(
   'moving a take profit placed with the order moves that leg at its size',
   { tag: '@each-network' },
   async ({ page, network, wallet: _wallet }) => {
