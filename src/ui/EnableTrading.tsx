@@ -41,7 +41,7 @@ export function EnableTrading({ session }: { session: Extract<TradeSession, { st
           busy={session.checking}
         />
       )}
-      <p aria-live="polite" className="text-level2 empty:hidden">
+      <p aria-live="polite" className="text-level2 empty:sr-only">
         {signingAgain
           && 'Sign the same request once more, so Tape can check your wallet signs it the same way each time.'}
       </p>

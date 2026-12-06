@@ -47,6 +47,9 @@ async function shownOnTicket(ticket: Locator) {
 test('enabling Hyperliquid has the wallet approve an agent and sends that approval', async ({ page, wallet }) => {
   const { hyperliquid, ticket } = await connect(page)
   await expectAccessible(page)
+  const signAgain = ticket.locator('p[aria-live="polite"]')
+  await expect(signAgain).toBeAttached()
+  expect(await signAgain.evaluate((element) => getComputedStyle(element).display)).not.toBe('none')
   await ticket.getByRole('button', { name: 'Enable trading' }).click()
   await expect(ticket.getByRole('button', { name: 'Enable trading' })).toHaveCount(0)
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()

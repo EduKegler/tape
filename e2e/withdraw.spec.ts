@@ -336,6 +336,8 @@ test(
     const { dialog, amount } = await openWithdraw(page, network)
     await amount.fill('10')
     const release = wallet.holdSign(1)
+    await expect(dialog.getByRole('status')).toHaveCount(1)
+    await expect(dialog.getByRole('status')).toBeEmpty()
     await dialog.getByRole('button', { name: `Withdraw 10 USDC to ${ARRIVAL[network]}` }).click()
     await expect(dialog.getByRole('status')).toHaveText('Confirm in your wallet. Esc stays here until you answer it.')
     await page.keyboard.press('Escape')

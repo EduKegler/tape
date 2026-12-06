@@ -28,7 +28,7 @@ import { foldAway, nextFrame, unfold } from '#/wallet/motion'
 import { ErrorMark } from './ErrorMark'
 import { groupedAmount, shortAddress } from './format'
 import { useNow } from './now'
-import { Button, Dialog, Input, Select, TextLink } from './primitives'
+import { Button, Dialog, Input, LiveSlot, Select, TextLink } from './primitives'
 import { TornEdge } from './TornEdge'
 import { useWashing } from './wash'
 import { afterText } from './deposit-text'
@@ -322,23 +322,27 @@ function DepositForm({
         }
         onChange={edit}
       />
-      {!deposit.pending && walletChain !== route.chainId && (
-        <p role="status" className="text-level2">
-          {connector?.name ?? 'Your wallet'} is on {walletChain ? chainName(walletChain) : 'another network'}. Tape asks
-          it to switch to {chain} before you sign.
-        </p>
-      )}
+      <LiveSlot>
+        {!deposit.pending && walletChain !== route.chainId && (
+          <p className="text-level2">
+            {connector?.name ?? 'Your wallet'} is on {walletChain ? chainName(walletChain) : 'another network'}. Tape
+            asks it to switch to {chain} before you sign.
+          </p>
+        )}
+      </LiveSlot>
       {amount !== null && <Issues issues={quote.issues} route={route} messenger={quote.terms?.message?.via ?? null} />}
       {deposit.error && <SendError error={deposit.error} />}
-      {deposit.pending && (
-        <p role="status" className="flex gap-2 text-level1">
-          <span aria-hidden="true" className="mt-0.5 h-2.5 w-1.5 shrink-0 bg-accent motion-safe:animate-caret" />
-          <span>
-            {sendingText(deposit.step, connector?.name ?? 'your wallet', amount, chain)} Esc stays here until the wallet
-            answers, and closing keeps this deposit.
-          </span>
-        </p>
-      )}
+      <LiveSlot status>
+        {deposit.pending && (
+          <p className="flex gap-2 text-level1">
+            <span aria-hidden="true" className="mt-0.5 h-2.5 w-1.5 shrink-0 bg-accent motion-safe:animate-caret" />
+            <span>
+              {sendingText(deposit.step, connector?.name ?? 'your wallet', amount, chain)} Esc stays here until the
+              wallet answers, and closing keeps this deposit.
+            </span>
+          </p>
+        )}
+      </LiveSlot>
       <Button look="primary" size="lg" type="submit" disabled={!quote.ready || deposit.pending} className="mt-auto">
         {deposit.step === 'approving'
           ? `Approve in ${connector?.name ?? 'your wallet'}…`

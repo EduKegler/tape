@@ -122,6 +122,7 @@ test('the wallet is asked for the deposit only once the chain confirms the appro
   wallet.holdSends()
   const { dialog, chains, amount } = await openDeposit(page, true)
   await amount.fill('10')
+  await expect(dialog.getByRole('status')).toBeEmpty()
   await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
   await expect(dialog.getByRole('button', { name: 'Approve in Test Wallet…' })).toBeDisabled()
   await expect(dialog.getByRole('status')).toHaveText(

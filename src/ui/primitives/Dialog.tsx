@@ -9,8 +9,8 @@ export function Dialog({
   onClose,
   title,
   titleHidden = false,
-  lockReason = null,
-  locked = lockReason !== null,
+  lockReason,
+  locked = lockReason !== null && lockReason !== undefined,
   initialFocus,
   finalFocus,
   width = 'wide',
@@ -44,8 +44,8 @@ export function Dialog({
       </BaseDialog.Close>
     </div>
   )
-  const note = lockReason !== null && (
-    <p role="status" className="border-l-2 border-warn pl-2 text-level1">
+  const note = lockReason !== undefined && (
+    <p role="status" className="border-l-2 border-warn pl-2 text-level1 empty:sr-only">
       {lockReason}
     </p>
   )
