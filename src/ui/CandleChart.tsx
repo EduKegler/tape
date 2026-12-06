@@ -7,6 +7,7 @@ import { INTERVALS, marketKey } from '@tape/core/ids'
 import type { Base, Interval, VenueId } from '@tape/core/ids'
 import { useFrameEffect } from '#/client/hooks'
 import { VENUES } from '#/site'
+import { reducedMotion } from '#/wallet/motion'
 import { CHART_KEYS, ZOOM, candleSummary, ownKey, showing, spokenCandle, stepTo, zoomed } from './chart-keys'
 import { formatChartTick, formatChartTime, formatCompact, formatPrice } from './format'
 import { Panel, Segmented } from './Panel'
@@ -33,6 +34,8 @@ const MARKS = {
   [TickMarkType.Time]: 'time',
   [TickMarkType.TimeWithSeconds]: 'seconds',
 } as const
+
+const RIGHT_OFFSET = 3
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
@@ -98,10 +101,11 @@ export function CandleChart({
         timeVisible: true,
         secondsVisible: false,
         barSpacing: 10,
-        rightOffset: 3,
+        rightOffset: RIGHT_OFFSET,
         tickMarkFormatter: (time: UTCTimestamp, mark: TickMarkType) => formatChartTick(time, MARKS[mark]),
       },
       localization: { timeFormatter: (time: UTCTimestamp) => formatChartTime(time) },
+      kineticScroll: { touch: !reducedMotion(), mouse: false },
       crosshair: { vertLine: { color: css('--level3') }, horzLine: { color: css('--level3') } },
     })
     const candles = chart.addSeries(CandlestickSeries, {
@@ -200,7 +204,8 @@ export function CandleChart({
     if (newest) showLast(plot, newest)
     plot.lastTime = newest?.time ?? 0
     setLatest(newest ?? null)
-    plot.chart.timeScale().scrollToRealTime()
+    if (reducedMotion()) plot.chart.timeScale().scrollToPosition(RIGHT_OFFSET, false)
+    else plot.chart.timeScale().scrollToRealTime()
   }, [history.data])
 
   useEffect(() => {
