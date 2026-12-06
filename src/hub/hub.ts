@@ -3,7 +3,7 @@ import { initialSync, stepBook } from '@tape/core/book'
 import type { BookInput, BookSync } from '@tape/core/book'
 import { DecimalError } from '@tape/core/fixed'
 import { VENUE_IDS, parseStreamKey, splitMarketKey, streamKey } from '@tape/core/ids'
-import type { Interval, MarketKey, StreamKey, TabId, VenueId } from '@tape/core/ids'
+import type { Interval, MarketKey, StreamChannel, StreamKey, TabId, VenueId } from '@tape/core/ids'
 import { emptyTape, pushTrades, upsertCandle } from '@tape/core/market'
 import type { Candle, MarketSpec, TradeTape } from '@tape/core/market'
 import { fromKeys } from '@tape/core/record'
@@ -63,6 +63,7 @@ const SNAPSHOT_TIMEOUT_MS = 8_000
 const FLUSH_MS = 100
 const TICK_MS = 1000
 const SPEC_RETRY_MS = 5000
+const CHANNELS: readonly StreamChannel[] = ['book', 'trades', 'candle']
 
 interface MarketState {
   readonly key: MarketKey
@@ -71,7 +72,7 @@ interface MarketState {
   readonly trades: TradeTape
   readonly candles: Map<Interval, readonly Candle[]>
   version: number
-  liveAt: number | null
+  readonly liveAt: Record<StreamChannel, number | null>
 }
 
 interface TabState {
@@ -129,7 +130,7 @@ export function createHub(deps: HubDeps): Hub {
         trades: emptyTape(),
         candles: new Map(),
         version: 0,
-        liveAt: null,
+        liveAt: { book: null, trades: null, candle: null },
       }
       markets.set(key, state)
     }
@@ -139,14 +140,15 @@ export function createHub(deps: HubDeps): Hub {
   const specOf = (key: MarketKey) => venues[splitMarketKey(key).venue].specs.get(key) ?? null
   const unlisted = (key: MarketKey) => venues[splitMarketKey(key).venue].specs.get(key) === null
 
-  function statusOf(state: MarketState): FrameStatus {
+  function statusOf(state: MarketState, channel: StreamChannel): FrameStatus {
     const venueState = venues[state.venue]
     if (venueState.conn.s !== 'open') return 'stale'
-    return state.sync.phase === 'live' ? 'live' : 'syncing'
+    return channel !== 'book' || state.sync.phase === 'live' ? 'live' : 'syncing'
   }
 
   function project(topic: Topic, key: TopicKey): Frame | null {
     const keys = marketsFor(topic)
+    const channel: StreamChannel = topic.kind === 'trades' || topic.kind === 'candle' ? topic.kind : 'book'
     const views = keys.flatMap((marketKey) => {
       const spec = specOf(marketKey)
       const state = markets.get(marketKey)
@@ -157,8 +159,8 @@ export function createHub(deps: HubDeps): Hub {
               sync: state.sync,
               trades: state.trades,
               candles: state.candles,
-              status: statusOf(state),
-              liveAt: state.liveAt,
+              status: statusOf(state, channel),
+              liveAt: state.liveAt[channel],
             } satisfies MarketView,
           ]
         : []
@@ -168,7 +170,7 @@ export function createHub(deps: HubDeps): Hub {
     const signature = keys
       .map(
         (marketKey) =>
-          `${markets.get(marketKey)?.version ?? -1}:${markets.get(marketKey) ? statusOf(markets.get(marketKey)!) : unlisted(marketKey)}`,
+          `${markets.get(marketKey)?.version ?? -1}:${markets.get(marketKey) ? statusOf(markets.get(marketKey)!, channel) : unlisted(marketKey)}`,
       )
       .join('|')
     const cached = topics.get(key)
@@ -224,7 +226,7 @@ export function createHub(deps: HubDeps): Hub {
 
   const touch = (state: MarketState) => {
     state.version++
-    if (statusOf(state) === 'live') state.liveAt = deps.now()
+    for (const channel of CHANNELS) if (statusOf(state, channel) === 'live') state.liveAt[channel] = deps.now()
     flush()
   }
 

@@ -4,7 +4,8 @@ import { marketKey } from '@tape/core/ids'
 import { recordedFetch, wsFrames } from '@tape/venues/fixtures'
 import { venues } from '@tape/venues/index'
 import type { HubStats, HubToTab, TabToHub } from '#/core/protocol'
-import type { BookFrame, DepthFrame, Frame, Topic } from '#/core/topics'
+import { topicKey } from '#/core/topics'
+import type { BookFrame, CandleFrame, DepthFrame, Frame, Topic, TradesFrame } from '#/core/topics'
 import type { ExceptionEvent } from '#/analytics/exception'
 import { createHub } from './hub'
 import type { Hub, SocketLike } from './hub'
@@ -104,6 +105,16 @@ const dydxCorrupt = wsFrames('dydx')
 const binanceDiffWithoutBids = wsFrames('binance')
   .find((raw) => raw.includes('depthUpdate'))!
   .replace('"b":[', '"bids":[')
+const syntheticBinanceTrade = (id: number) =>
+  wsFrames('binance')
+    .find((raw) => raw.includes('"btcusdt@trade"'))!
+    .replace(/"t":\d+/, `"t":${id}`)
+    .replace(/"T":\d+/, `"T":${Date.now()}`)
+const syntheticBinanceKline = (close: string) =>
+  wsFrames('binance')
+    .find((raw) => raw.includes('"btcusdt@kline_1m"'))!
+    .replace(/"c":"[0-9.]+"/, `"c":"${close}"`)
+    .replace(/"h":"[0-9.]+"/, `"h":"${close}"`)
 const bookTopic = (market: ReturnType<typeof btc>) => ({ kind: 'book', market, group: '1' }) as const
 const liveSince = (posted: readonly Frame[], from: number) =>
   posted.slice(from).filter((frame) => frame.kind === 'book' && frame.status === 'live')
@@ -352,6 +363,54 @@ describe('hub', () => {
     replay(sockets)
     await vi.advanceTimersByTimeAsync(200)
     expect((tab.frames.get(`book|${btc('binance')}|1`) as BookFrame).status).toBe('live')
+    hub.dispose()
+  })
+
+  it('keeps the Binance trades live and their age current while the book resyncs', async () => {
+    const { hub, sockets } = setup()
+    const tab = openTab(hub, 'a')
+    tab.want([bookTopic(btc('binance')), { kind: 'trades', market: btc('binance') }])
+    await vi.advanceTimersByTimeAsync(50)
+    replay(sockets)
+    await vi.advanceTimersByTimeAsync(200)
+    const binance = sockets.find((socket) => socket.url.includes('binance'))!
+    binance.onmessage!(binanceDiffWithoutBids)
+    await vi.advanceTimersByTimeAsync(5_000)
+    binance.onmessage!(syntheticBinanceTrade(6799999001))
+    await vi.advanceTimersByTimeAsync(5_000)
+    const secondTradeAt = Date.now()
+    binance.onmessage!(syntheticBinanceTrade(6799999002))
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(hub.inspect().phases[btc('binance')]).not.toBe('live')
+    expect((tab.frames.get(`book|${btc('binance')}|1`) as BookFrame).status).toBe('syncing')
+    const trades = tab.frames.get(topicKey({ kind: 'trades', market: btc('binance') })) as TradesFrame
+    expect(trades.rows[0]!.id).toBe('6799999002')
+    expect(trades.status).toBe('live')
+    expect(trades.liveAt).toBeGreaterThanOrEqual(secondTradeAt)
+    hub.dispose()
+  })
+
+  it('keeps the Binance chart live and its age current while the book resyncs', async () => {
+    const { hub, sockets } = setup()
+    const tab = openTab(hub, 'a')
+    const candleTopic = { kind: 'candle', market: btc('binance'), interval: '1m' } as const
+    tab.want([bookTopic(btc('binance')), candleTopic])
+    await vi.advanceTimersByTimeAsync(50)
+    replay(sockets)
+    await vi.advanceTimersByTimeAsync(200)
+    const binance = sockets.find((socket) => socket.url.includes('binance'))!
+    binance.onmessage!(binanceDiffWithoutBids)
+    await vi.advanceTimersByTimeAsync(10_000)
+    const barAt = Date.now()
+    binance.onmessage!(syntheticBinanceKline('80700.00000000'))
+    await vi.advanceTimersByTimeAsync(200)
+
+    expect(hub.inspect().phases[btc('binance')]).not.toBe('live')
+    const candle = tab.frames.get(topicKey(candleTopic)) as CandleFrame
+    expect(candle.bars.at(-1)!.close).toBe(80700)
+    expect(candle.status).toBe('live')
+    expect(candle.liveAt).toBeGreaterThanOrEqual(barAt)
     hub.dispose()
   })
 
