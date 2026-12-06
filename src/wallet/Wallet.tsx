@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useSwitchChain } from 'wagmi'
 import { shortAddress } from '#/ui/format'
-import { Button, Select } from '#/ui/primitives'
+import { Button, MenuSelect } from '#/ui/primitives'
 import { useWalletConnection } from './connection'
 import { chains, isChainId } from './config'
 import { ConnectButton, useConnectFlow } from './Connect'
@@ -28,29 +28,13 @@ export function WalletButton() {
       >
         {isConnected && address && landing !== 'holding' ? (
           <>
-            <label className="sr-only" htmlFor="chain">
-              Network
-            </label>
-            <Select
-              size="md"
-              id="chain"
-              value={chainId !== undefined && isChainId(chainId) ? chainId : ''}
-              onChange={(value) => {
-                const id = Number(value)
-                if (isChainId(id)) switchChain({ chainId: id })
-              }}
-            >
-              {(chainId === undefined || !isChainId(chainId)) && (
-                <option value="" disabled>
-                  Other network
-                </option>
-              )}
-              {chains.map((chain) => (
-                <option key={chain.id} value={chain.id}>
-                  {chain.name}
-                </option>
-              ))}
-            </Select>
+            <MenuSelect
+              label="Network"
+              value={chainId !== undefined && isChainId(chainId) ? chainId : null}
+              placeholder="Other network"
+              options={chains.map((chain) => ({ value: chain.id, label: chain.name }))}
+              onPick={(id) => switchChain({ chainId: id })}
+            />
             <AddressChip
               address={address}
               hidden={open}

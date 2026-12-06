@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { Link } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-store'
@@ -187,6 +187,8 @@ function TicketForm({
   const [kind, setKind] = useState<Kind>('limit')
   const [refusal, setRefusal] = useState<{ readonly draft: string; readonly detail: string } | null>(null)
   const reduceOnlyOutsideTrailing = useRef(false)
+  const fieldsRef = useRef<HTMLFieldSetElement>(null)
+  const submitRef = useRef<HTMLButtonElement>(null)
   const [protect, setProtect] = useState(false)
   const touch = useFrame(
     { kind: 'book', market: spec.key, group },
@@ -244,6 +246,7 @@ function TicketForm({
         return
       }
       if (!run({ kind: 'place', intent: result.intent })) return
+      if (fieldsRef.current?.contains(document.activeElement)) submitRef.current?.focus()
       setRefusal(null)
       markSent(accountKey(ref), draftOf(value))
     },
@@ -289,287 +292,270 @@ function TicketForm({
         void form.handleSubmit()
       }}
     >
-      <fieldset
-        disabled={placing || here.pending}
-        className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
+      <div
+        // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex -- axe's scrollable-region-focusable: while the fields are disabled the keyboard scrolls the ticket from here
+        tabIndex={placing || here.pending ? 0 : undefined}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
       >
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-inset p-1">
-          {(['buy', 'sell'] as const).map((choice) => (
-            <Button
-              key={choice}
-              look={choice === 'buy' ? 'side-buy' : 'side-sell'}
-              aria-pressed={side === choice}
-              onClick={() => setSide(choice)}
-            >
-              {choice === 'buy' ? 'Buy / Long' : 'Sell / Short'}
-            </Button>
-          ))}
-        </div>
-        <div className="-mx-3 flex min-h-9 flex-wrap items-center justify-between gap-x-1 border-b border-rule px-3">
-          <Segmented
-            tabs="snug"
-            label="Order type"
-            value={kind}
-            onChange={(nextKind) => {
-              if (nextKind === 'trailing' && kind !== 'trailing') {
-                reduceOnlyOutsideTrailing.current = form.getFieldValue('reduceOnly')
-                form.setFieldValue('reduceOnly', true)
-              } else if (kind === 'trailing' && nextKind !== 'trailing')
-                form.setFieldValue('reduceOnly', reduceOnlyOutsideTrailing.current)
-              setKind(nextKind)
-              if (nextKind === 'scale' && form.getFieldValue('tif') === 'ioc') form.setFieldValue('tif', 'gtc')
-            }}
-            options={[
-              { value: 'limit', label: 'Limit' },
-              { value: 'market', label: 'Market' },
-              ...(caps?.scaleOrders ? [{ value: 'scale' as const, label: 'Scale' }] : []),
-              ...(caps?.trailingStop ? [{ value: 'trailing' as const, label: 'Trailing stop' }] : []),
-            ]}
-          />
-          {note}
-        </div>
-        {kind === 'trailing' && (
-          <div className="flex flex-col gap-2">
-            <form.Field name="retracementUnit">
-              {(unit) => (
-                <>
-                  <form.Field
-                    name="retracement"
-                    validators={{
-                      onChangeListenTo: ['retracementUnit'],
-                      onChange: ({ value }) => checkRetracement(spec, form.getFieldValue('retracementUnit'), value),
-                    }}
-                  >
-                    {(field) => (
-                      <Input
-                        label={`${FIELD_LABEL.retracement} (${unit.state.value === 'pct' ? '%' : spec.quote})`}
-                        name={field.name}
-                        value={field.state.value}
-                        onBlur={field.handleBlur}
-                        onChange={field.handleChange}
-                        error={fieldError(field)}
-                        hint={<span className="text-level3">From the best price</span>}
-                      />
-                    )}
-                  </form.Field>
-                  <Segmented
-                    label="Retracement in"
-                    value={unit.state.value}
-                    onChange={unit.handleChange}
-                    options={[
-                      { value: 'pct', label: 'Percent' },
-                      { value: 'px', label: spec.quote },
-                    ]}
-                  />
-                </>
-              )}
-            </form.Field>
-            <form.Field
-              name="activation"
-              validators={{ onChange: ({ value }) => (value ? checkPrice(spec, value) : undefined) }}
-            >
-              {(field) => (
-                <Input
-                  label={`${FIELD_LABEL.activation} (${spec.quote})`}
-                  name={field.name}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={field.handleChange}
-                  error={fieldError(field)}
-                  hint={<span className="text-level3">Empty to trail at once</span>}
-                />
-              )}
-            </form.Field>
+        <fieldset ref={fieldsRef} disabled={placing || here.pending} className="flex min-w-0 grow flex-col gap-3 p-3">
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-inset p-1">
+            {(['buy', 'sell'] as const).map((choice) => (
+              <Button
+                key={choice}
+                look={choice === 'buy' ? 'side-buy' : 'side-sell'}
+                aria-pressed={side === choice}
+                onClick={() => setSide(choice)}
+              >
+                {choice === 'buy' ? 'Buy / Long' : 'Sell / Short'}
+              </Button>
+            ))}
           </div>
-        )}
-        {kind === 'limit' && (
-          <form.Field name="price" validators={{ onChange: ({ value }) => checkPrice(spec, value) }}>
-            {(field) => (
-              <Input
-                label={`Price (${spec.quote})`}
-                unit={spec.quote}
-                name={field.name}
-                value={field.state.value}
-                onBlur={field.handleBlur}
-                onChange={(value) => {
-                  setPriceNote(null)
-                  field.handleChange(value)
-                }}
-                error={fieldError(field)}
-                warning={priceNote}
-                messageLine
-                hint={
-                  near ? (
-                    <Button
-                      look="quiet"
-                      onClick={() => {
-                        setPriceNote(null)
-                        field.handleChange(near)
+          <div className="-mx-3 flex min-h-9 flex-wrap items-center justify-between gap-x-1 border-b border-rule px-3">
+            <Segmented
+              tabs="snug"
+              label="Order type"
+              value={kind}
+              onChange={(nextKind) => {
+                if (nextKind === 'trailing' && kind !== 'trailing') {
+                  reduceOnlyOutsideTrailing.current = form.getFieldValue('reduceOnly')
+                  form.setFieldValue('reduceOnly', true)
+                } else if (kind === 'trailing' && nextKind !== 'trailing')
+                  form.setFieldValue('reduceOnly', reduceOnlyOutsideTrailing.current)
+                setKind(nextKind)
+                if (nextKind === 'scale' && form.getFieldValue('tif') === 'ioc') form.setFieldValue('tif', 'gtc')
+              }}
+              options={[
+                { value: 'limit', label: 'Limit' },
+                { value: 'market', label: 'Market' },
+                ...(caps?.scaleOrders ? [{ value: 'scale' as const, label: 'Scale' }] : []),
+                ...(caps?.trailingStop ? [{ value: 'trailing' as const, label: 'Trailing stop' }] : []),
+              ]}
+            />
+            {note}
+          </div>
+          {kind === 'trailing' && (
+            <div className="flex flex-col gap-2">
+              <form.Field name="retracementUnit">
+                {(unit) => (
+                  <>
+                    <form.Field
+                      name="retracement"
+                      validators={{
+                        onChangeListenTo: ['retracementUnit'],
+                        onChange: ({ value }) => checkRetracement(spec, form.getFieldValue('retracementUnit'), value),
                       }}
                     >
-                      {side === 'buy' ? 'Bid' : 'Ask'} <span className="num">{groupThousands(near)}</span>
-                    </Button>
-                  ) : null
-                }
-              />
-            )}
-          </form.Field>
-        )}
-        {kind === 'scale' && (
-          <div className="grid grid-cols-2 gap-2">
-            {(['start', 'end'] as const).map((name) => (
-              <form.Field key={name} name={name} validators={{ onChange: ({ value }) => checkPrice(spec, value) }}>
+                      {(field) => (
+                        <Input
+                          label={`${FIELD_LABEL.retracement} (${unit.state.value === 'pct' ? '%' : spec.quote})`}
+                          name={field.name}
+                          value={field.state.value}
+                          onBlur={field.handleBlur}
+                          onChange={field.handleChange}
+                          error={fieldError(field)}
+                          hint={<span className="text-level3">From the best price</span>}
+                        />
+                      )}
+                    </form.Field>
+                    <Segmented
+                      label="Retracement in"
+                      value={unit.state.value}
+                      onChange={unit.handleChange}
+                      options={[
+                        { value: 'pct', label: 'Percent' },
+                        { value: 'px', label: spec.quote },
+                      ]}
+                    />
+                  </>
+                )}
+              </form.Field>
+              <form.Field
+                name="activation"
+                validators={{ onChange: ({ value }) => (value ? checkPrice(spec, value) : undefined) }}
+              >
                 {(field) => (
                   <Input
-                    label={FIELD_LABEL[name]}
+                    label={`${FIELD_LABEL.activation} (${spec.quote})`}
                     name={field.name}
                     value={field.state.value}
                     onBlur={field.handleBlur}
                     onChange={field.handleChange}
                     error={fieldError(field)}
-                    hint={
-                      near ? (
-                        <Button look="quiet" onClick={() => field.handleChange(near)}>
-                          {side === 'buy' ? 'Bid' : 'Ask'}
-                        </Button>
-                      ) : null
-                    }
+                    hint={<span className="text-level3">Empty to trail at once</span>}
                   />
                 )}
               </form.Field>
-            ))}
-            <form.Field
-              name="count"
-              validators={{ onChange: ({ value }) => checkCount(value, caps?.scaleOrders ?? 0) }}
-            >
-              {(field) => (
-                <Input
-                  label={FIELD_LABEL.count}
-                  name={field.name}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={field.handleChange}
-                  error={fieldError(field)}
-                  hint={<span className="text-level3">Up to {caps?.scaleOrders}</span>}
-                />
-              )}
-            </form.Field>
-            <form.Field name="skew" validators={{ onChange: ({ value }) => checkSkew(value) }}>
-              {(field) => (
-                <Input
-                  label={FIELD_LABEL.skew}
-                  name={field.name}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={field.handleChange}
-                  error={fieldError(field)}
-                  hint={<span className="text-level3">Last over first</span>}
-                />
-              )}
-            </form.Field>
-          </div>
-        )}
-        <form.Field name="size" validators={{ onChange: ({ value }) => checkSize(spec, value) }}>
-          {(field) => (
-            <Input
-              label={`${kind === 'scale' ? 'Total size' : 'Size'} (${spec.base})`}
-              unit={spec.base}
-              name={field.name}
-              value={field.state.value}
-              onBlur={field.handleBlur}
-              onChange={field.handleChange}
-              error={fieldError(field)}
-              hint={
-                <span className="text-level3">
-                  Step <span className="num">{formatQty(spec.step, spec.scale)}</span>
-                </span>
-              }
-            />
+            </div>
           )}
-        </form.Field>
-        {kind === 'trailing' ? null : kind !== 'market' ? (
-          <form.Field name="tif">
-            {(field) => (
-              <div className="flex flex-col gap-1 text-sm">
-                <label htmlFor={tifId} className="text-xs text-level3">
-                  Time in force
-                </label>
-                <Select
-                  size="field"
-                  id={tifId}
-                  name="tif"
-                  error={amountTouched ? drafted.tif : undefined}
+          {kind === 'limit' && (
+            <form.Field name="price" validators={{ onChange: ({ value }) => checkPrice(spec, value) }}>
+              {(field) => (
+                <Input
+                  label={`Price (${spec.quote})`}
+                  unit={spec.quote}
+                  name={field.name}
                   value={field.state.value}
+                  onBlur={field.handleBlur}
                   onChange={(value) => {
-                    if (isTif(value)) field.handleChange(value)
+                    setPriceNote(null)
+                    field.handleChange(value)
                   }}
-                >
-                  {(caps?.tif ?? (['gtc', 'ioc', 'post-only'] as const))
-                    .filter((tif) => kind !== 'scale' || tif !== 'ioc')
-                    .map((tif) => (
-                      <option key={tif} value={tif}>
-                        {TIF_LABEL[tif]}
-                      </option>
-                    ))}
-                </Select>
-              </div>
+                  error={fieldError(field)}
+                  warning={priceNote}
+                  messageLine
+                  hint={
+                    near ? (
+                      <Button
+                        look="quiet"
+                        onClick={() => {
+                          setPriceNote(null)
+                          field.handleChange(near)
+                        }}
+                      >
+                        {side === 'buy' ? 'Bid' : 'Ask'} <span className="num">{groupThousands(near)}</span>
+                      </Button>
+                    ) : null
+                  }
+                />
+              )}
+            </form.Field>
+          )}
+          {kind === 'scale' && (
+            <div className="grid grid-cols-2 gap-2">
+              {(['start', 'end'] as const).map((name) => (
+                <form.Field key={name} name={name} validators={{ onChange: ({ value }) => checkPrice(spec, value) }}>
+                  {(field) => (
+                    <Input
+                      label={FIELD_LABEL[name]}
+                      name={field.name}
+                      value={field.state.value}
+                      onBlur={field.handleBlur}
+                      onChange={field.handleChange}
+                      error={fieldError(field)}
+                      hint={
+                        near ? (
+                          <Button look="quiet" onClick={() => field.handleChange(near)}>
+                            {side === 'buy' ? 'Bid' : 'Ask'}
+                          </Button>
+                        ) : null
+                      }
+                    />
+                  )}
+                </form.Field>
+              ))}
+              <form.Field
+                name="count"
+                validators={{ onChange: ({ value }) => checkCount(value, caps?.scaleOrders ?? 0) }}
+              >
+                {(field) => (
+                  <Input
+                    label={FIELD_LABEL.count}
+                    name={field.name}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={field.handleChange}
+                    error={fieldError(field)}
+                    hint={<span className="text-level3">Up to {caps?.scaleOrders}</span>}
+                  />
+                )}
+              </form.Field>
+              <form.Field name="skew" validators={{ onChange: ({ value }) => checkSkew(value) }}>
+                {(field) => (
+                  <Input
+                    label={FIELD_LABEL.skew}
+                    name={field.name}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={field.handleChange}
+                    error={fieldError(field)}
+                    hint={<span className="text-level3">Last over first</span>}
+                  />
+                )}
+              </form.Field>
+            </div>
+          )}
+          <form.Field name="size" validators={{ onChange: ({ value }) => checkSize(spec, value) }}>
+            {(field) => (
+              <Input
+                label={`${kind === 'scale' ? 'Total size' : 'Size'} (${spec.base})`}
+                unit={spec.base}
+                name={field.name}
+                value={field.state.value}
+                onBlur={field.handleBlur}
+                onChange={field.handleChange}
+                error={fieldError(field)}
+                hint={
+                  <span className="text-level3">
+                    Step <span className="num">{formatQty(spec.step, spec.scale)}</span>
+                  </span>
+                }
+              />
             )}
           </form.Field>
-        ) : (
-          <SlippageField />
-        )}
-        <form.Field name="reduceOnly">
-          {(field) => (
-            <Checkbox
-              label="Reduce only"
-              name="reduceOnly"
-              checked={field.state.value}
-              onChange={(checked) => field.handleChange(checked)}
-            />
+          {kind === 'trailing' ? null : kind !== 'market' ? (
+            <form.Field name="tif">
+              {(field) => (
+                <div className="flex flex-col gap-1 text-sm">
+                  <label htmlFor={tifId} className="text-xs text-level3">
+                    Time in force
+                  </label>
+                  <Select
+                    size="field"
+                    id={tifId}
+                    name="tif"
+                    error={amountTouched ? drafted.tif : undefined}
+                    value={field.state.value}
+                    onChange={(value) => {
+                      if (isTif(value)) field.handleChange(value)
+                    }}
+                  >
+                    {(caps?.tif ?? (['gtc', 'ioc', 'post-only'] as const))
+                      .filter((tif) => kind !== 'scale' || tif !== 'ioc')
+                      .map((tif) => (
+                        <option key={tif} value={tif}>
+                          {TIF_LABEL[tif]}
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+              )}
+            </form.Field>
+          ) : (
+            <SlippageField />
           )}
-        </form.Field>
-        {caps?.triggers && takesExits(kind) && (
-          <Checkbox label="Take profit and stop loss" name="protect" checked={protect} onChange={setProtect} />
-        )}
-        {caps?.triggers && takesExits(kind) && protect && (
-          <div className="flex flex-col gap-2">
-            <form.Field name="takeProfits" mode="array">
-              {(rows) => {
-                const count = rows.state.value.length
-                const reshare = (next: number) =>
-                  evenShares(next).forEach((share, index) => form.setFieldValue(`takeProfits[${index}].share`, share))
-                return (
-                  <>
-                    {rows.state.value.map((_, index) => (
-                      // eslint-disable-next-line @eslint-react/no-array-index-key -- TanStack Form names array fields by index, so a row is its index
-                      <div key={index} className="flex items-end gap-2">
-                        <div className="min-w-0 flex-1">
-                          <form.Field
-                            name={`takeProfits[${index}].price`}
-                            validators={{ onChange: ({ value }) => (value ? checkPrice(spec, value) : undefined) }}
-                          >
-                            {(field) => (
-                              <Input
-                                label={takeProfitLabel(index, count)}
-                                name={field.name}
-                                value={field.state.value}
-                                onBlur={field.handleBlur}
-                                onChange={field.handleChange}
-                                error={fieldError(field)}
-                                hint={null}
-                              />
-                            )}
-                          </form.Field>
-                        </div>
-                        {count > 1 && (
-                          <div className="w-20 shrink-0">
+          <form.Field name="reduceOnly">
+            {(field) => (
+              <Checkbox
+                label="Reduce only"
+                name="reduceOnly"
+                checked={field.state.value}
+                onChange={(checked) => field.handleChange(checked)}
+              />
+            )}
+          </form.Field>
+          {caps?.triggers && takesExits(kind) && (
+            <Checkbox label="Take profit and stop loss" name="protect" checked={protect} onChange={setProtect} />
+          )}
+          {caps?.triggers && takesExits(kind) && protect && (
+            <div className="flex flex-col gap-2">
+              <form.Field name="takeProfits" mode="array">
+                {(rows) => {
+                  const count = rows.state.value.length
+                  const reshare = (next: number) =>
+                    evenShares(next).forEach((share, index) => form.setFieldValue(`takeProfits[${index}].share`, share))
+                  return (
+                    <>
+                      {rows.state.value.map((_, index) => (
+                        // eslint-disable-next-line @eslint-react/no-array-index-key -- TanStack Form names array fields by index, so a row is its index
+                        <div key={index} className="flex items-end gap-2">
+                          <div className="min-w-0 flex-1">
                             <form.Field
-                              name={`takeProfits[${index}].share`}
-                              validators={{ onChange: ({ value }) => checkShare(value) }}
+                              name={`takeProfits[${index}].price`}
+                              validators={{ onChange: ({ value }) => (value ? checkPrice(spec, value) : undefined) }}
                             >
                               {(field) => (
                                 <Input
-                                  label={`Size ${index + 1} (%)`}
+                                  label={takeProfitLabel(index, count)}
                                   name={field.name}
                                   value={field.state.value}
                                   onBlur={field.handleBlur}
@@ -580,74 +566,94 @@ function TicketForm({
                               )}
                             </form.Field>
                           </div>
-                        )}
-                        {count > 1 && (
-                          <Button
-                            look="quiet"
-                            className="h-9 shrink-0"
-                            aria-label={`Remove take profit ${index + 1}`}
-                            onClick={() => {
-                              rows.removeValue(index)
-                              reshare(count - 1)
-                            }}
-                          >
-                            Remove
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                    <form.Subscribe selector={(state) => state.values.stopLoss !== ''}>
-                      {(withStop) =>
-                        count + (withStop ? 1 : 0) < triggerOrders ? (
-                          <Button
-                            look="quiet"
-                            className="self-start"
-                            onClick={() => {
-                              rows.pushValue({ price: '', share: '' })
-                              reshare(count + 1)
-                            }}
-                          >
-                            Add take profit
-                          </Button>
-                        ) : null
-                      }
-                    </form.Subscribe>
-                  </>
-                )
-              }}
-            </form.Field>
-            <form.Field
-              name="stopLoss"
-              validators={{ onChange: ({ value }) => (value ? checkPrice(spec, value) : undefined) }}
-            >
-              {(field) => (
-                <Input
-                  label="Stop loss"
-                  name={field.name}
-                  value={field.state.value}
-                  onBlur={field.handleBlur}
-                  onChange={field.handleChange}
-                  error={fieldError(field)}
-                  hint={null}
-                />
-              )}
-            </form.Field>
-          </div>
-        )}
-        <form.Subscribe selector={(state) => state.values}>
-          {(values) => {
-            const legs = scaleLegs(spec, kind, side, values, caps?.scaleOrders ?? 0)
-            return (
-              <>
-                {legs && <ScaleLegs spec={spec} legs={legs} />}
-                {protect && takesExits(kind) && values.takeProfits.length > 1 && (
-                  <TakeProfitSplit spec={spec} size={values.size} rows={values.takeProfits} />
+                          {count > 1 && (
+                            <div className="w-20 shrink-0">
+                              <form.Field
+                                name={`takeProfits[${index}].share`}
+                                validators={{ onChange: ({ value }) => checkShare(value) }}
+                              >
+                                {(field) => (
+                                  <Input
+                                    label={`Size ${index + 1} (%)`}
+                                    name={field.name}
+                                    value={field.state.value}
+                                    onBlur={field.handleBlur}
+                                    onChange={field.handleChange}
+                                    error={fieldError(field)}
+                                    hint={null}
+                                  />
+                                )}
+                              </form.Field>
+                            </div>
+                          )}
+                          {count > 1 && (
+                            <Button
+                              look="quiet"
+                              className="h-9 shrink-0 pb-3"
+                              aria-label={`Remove take profit ${index + 1}`}
+                              onClick={() => {
+                                rows.removeValue(index)
+                                reshare(count - 1)
+                              }}
+                            >
+                              Remove
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                      <form.Subscribe selector={(state) => state.values.stopLoss !== ''}>
+                        {(withStop) =>
+                          count + (withStop ? 1 : 0) < triggerOrders ? (
+                            <Button
+                              look="quiet-split"
+                              className="self-start"
+                              onClick={() => {
+                                rows.pushValue({ price: '', share: '' })
+                                reshare(count + 1)
+                              }}
+                            >
+                              Add take profit
+                            </Button>
+                          ) : null
+                        }
+                      </form.Subscribe>
+                    </>
+                  )
+                }}
+              </form.Field>
+              <form.Field
+                name="stopLoss"
+                validators={{ onChange: ({ value }) => (value ? checkPrice(spec, value) : undefined) }}
+              >
+                {(field) => (
+                  <Input
+                    label="Stop loss"
+                    name={field.name}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={field.handleChange}
+                    error={fieldError(field)}
+                    hint={null}
+                  />
                 )}
-              </>
-            )
-          }}
-        </form.Subscribe>
-      </fieldset>
+              </form.Field>
+            </div>
+          )}
+          <form.Subscribe selector={(state) => state.values}>
+            {(values) => {
+              const legs = scaleLegs(spec, kind, side, values, caps?.scaleOrders ?? 0)
+              return (
+                <>
+                  {legs && <ScaleLegs spec={spec} legs={legs} />}
+                  {protect && takesExits(kind) && values.takeProfits.length > 1 && (
+                    <TakeProfitSplit spec={spec} size={values.size} rows={values.takeProfits} />
+                  )}
+                </>
+              )
+            }}
+          </form.Subscribe>
+        </fieldset>
+      </div>
       <div className="flex shrink-0 flex-col gap-2 p-3">
         <form.Subscribe selector={(state) => [state.values, state.canSubmit, invalidFields(state.fieldMeta)] as const}>
           {([values, canSubmit, invalid]) => {
@@ -686,6 +692,7 @@ function TicketForm({
                 {refusal && refusal.draft === draftOf(values) && <RefusalNote detail={refusal.detail} />}
                 {here.command && <OrderNote error={here.error} outcome={here.outcome} lookup={here.lookup} />}
                 <SubmitArea
+                  submitRef={submitRef}
                   summary={summary}
                   session={session}
                   side={side}
@@ -778,6 +785,7 @@ function invalidFields(meta: Record<string, { readonly errors?: readonly unknown
 }
 
 function SubmitArea({
+  submitRef,
   session,
   side,
   base,
@@ -787,6 +795,7 @@ function SubmitArea({
   summary,
   onAskAgain,
 }: {
+  submitRef: RefObject<HTMLButtonElement | null>
   summary: string
   session: SendingSession
   side: Side
@@ -811,17 +820,34 @@ function SubmitArea({
         </p>
       )}
       {phase === 'unanswered' ? (
-        <Button look="secondary" size="lg" type="button" disabled={!onAskAgain} onClick={onAskAgain ?? undefined}>
+        <Button
+          look="secondary"
+          size="lg"
+          type="button"
+          focusableWhenDisabled
+          disabled={!onAskAgain}
+          onClick={onAskAgain ?? undefined}
+        >
           Ask again
         </Button>
       ) : phase === 'resend' ? (
-        <Button look="secondary" size="lg" type="submit" disabled={!canSubmit} aria-describedby={why}>
+        <Button
+          ref={submitRef}
+          look="secondary"
+          size="lg"
+          type="submit"
+          focusableWhenDisabled
+          disabled={!canSubmit}
+          aria-describedby={why}
+        >
           Send again: {label}
         </Button>
       ) : (
         <Button
+          ref={submitRef}
           look={side === 'buy' ? 'buy' : 'sell'}
           type="submit"
+          focusableWhenDisabled
           disabled={!canSubmit || HOLDS.has(phase)}
           aria-describedby={described}
           className="flex flex-col items-center justify-center gap-1"

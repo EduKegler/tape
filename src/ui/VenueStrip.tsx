@@ -66,7 +66,7 @@ function Tab({
       search={(search) => search}
       aria-current={current ? 'page' : undefined}
       data-lifting={lifting || undefined}
-      className="group relative flex min-w-0 items-center gap-2.5 border-rule px-4 py-2 text-level3 not-last:border-b hover:bg-raised aria-[current=page]:bg-venue-tab aria-[current=page]:inset-shadow-venue lg:flex-1 lg:py-0 lg:not-last:border-r lg:not-last:border-b-0"
+      className="group relative flex min-w-0 items-center gap-2.5 border-rule px-4 py-2 text-level3 not-last:border-b hover:bg-raised focus-visible:-outline-offset-2! aria-[current=page]:bg-venue-tab aria-[current=page]:inset-shadow-venue lg:flex-1 lg:py-0 lg:not-last:border-r lg:not-last:border-b-0"
     >
       {lifts > 0 && (
         <span

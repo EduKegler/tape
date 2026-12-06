@@ -331,7 +331,7 @@ Compact and literal. Heights follow three sizes: 1.5rem, 2rem and 2.5rem.
 - **Bid / Ask:** the submit of a close or a move, filled with the side of the order it sends and graphite text, 2.25rem tall and full width in its popover.
 - **Chip:** small pills, 1.5rem tall, level3 text; the checked one lifts to raised with level1 text and the selected underline. They pick a share, a close type or a scope inside a popover.
 - **Quiet and link:** level3 text that turns level1 on hover; a link is level1 and underlined. An action inside a sentence, such as Cancel beside an armed leg, is level1 500 with no underline.
-- **Focus:** the global 2px off-white ring at a 2px offset.
+- **Focus:** the global 2px off-white ring at a 2px offset. Rows and tabs inside a container that clips, such as book and trade rows, Venues rows, the venue strip's tabs and the title-bar tabs, draw the same ring inside, at a -2px offset.
 
 ### Side switch
 - **Track:** the well fill with the large radius and 0.25rem padding.
@@ -389,7 +389,7 @@ Connecting a wallet is the trader's own act, done about once a session, so the s
 - **Choose:** the other rows step out, the chosen wallet's icon moves from its row into the handshake, and the panel's height follows the view.
 - **Wait:** the feed's holes light one after another from Tape toward the wallet, a 960ms loop, while the clock counts tenths. It is Tape's only loop, and it stops when the wallet answers.
 - **Refused:** the holes unwind toward Tape in coral, and the drawn mark pops onto the line.
-- **QR:** the modules appear from the center out within 300ms, and a scan line sweeps the code while Tape waits for the phone. The scan line and the light on a row are Tape's only gradients.
+- **QR:** the modules appear from the center out within 300ms, and a scan line sweeps down the code and back once, then rests at the top while Tape waits for the phone. The scan line and the light on a row are Tape's only gradients.
 - **Connected:** the holes fill with the accent and the wallet's icon plays the wash. Then the panel shrinks into the address chip, the address settles left to right in about 350ms like a ticker on a print, and the chip plays the wash. The ticket's submit wipes from Connect wallet to what comes next.
 - **Close:** the panel shrinks back into the button it came from in 300ms.
 - Under reduced motion the panel and its views only fade, the feed holds still, nothing moves or staggers, and the chip shows the still wash.
@@ -436,7 +436,7 @@ Moving money in is as rare as moving it out, and takes longer: the wallet sends,
 - **Close all and Cancel all:** chips for the scope, one row per position or order, dimmed when out of scope, and the primary submit with the count. Close all then reports each position: Filled with size, price and PnL, or the drawn mark, Refused in coral and the venue's words in quotes on their own lines, and offers to try the refused ones again.
 
 ### Navigation
-- The header is graphite: the lockup and the Testnet chip, the market links (level3, level1 with the selected underline when current), market search with a `/` hint that focuses it, the ticker with the last price at 24px, then History in 12px 500 level1 and the wallet on the right. The wallet is Connect, or the network select and the address chip, which starts with a `live` square. The chip opens a small panel in the connect panel's style, 20rem wide, that asks Disconnect this wallet? over the wallet and its address, with Stay connected and Disconnect. While wagmi restores the last session after a reload, the slot holds Connect hidden, so a connected trader never sees it flash.
+- The header is graphite: the lockup and the Testnet chip, the market links (level3, level1 with the selected underline when current), market search with a ⌘K (Ctrl K off Apple) hint that focuses it, except while a dialog is open, and that hides once the field has text, the ticker with the last price at 24px, then History in 12px 500 level1 and the wallet on the right. The wallet is Connect, or the network select and the address chip, which starts with a `live` square. The chip opens a small panel in the connect panel's style, 20rem wide, that asks Disconnect this wallet? over the wallet and its address, with Stay connected and Disconnect. While wagmi restores the last session after a reload, the slot holds Connect hidden, so a connected trader never sees it flash.
 
 ## Do's and Don'ts
 
@@ -448,7 +448,7 @@ Moving money in is as rare as moving it out, and takes longer: the wallet sends,
 - **Do** show old data in amber with its age, and keep it readable.
 - **Do** give side a word or a mark besides its color.
 - **Do** take color, type size, weight, radius, z-index, duration and animation from the tokens in `src/styles.css`, and spacing from `SPACING_STEPS`.
-- **Do** keep the global focus ring: 2px off-white at a 2px offset.
+- **Do** keep the global focus ring: 2px off-white at a 2px offset, drawn inside rows and tabs whose container clips it.
 
 ### Don't:
 - **Don't** use the accent for market data or for emphasis. It is the trader's.

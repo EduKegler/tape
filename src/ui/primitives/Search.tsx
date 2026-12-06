@@ -1,6 +1,9 @@
 import { Autocomplete } from '@base-ui/react/autocomplete'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { isApple, opensSearch, shortcutOf } from './search-shortcut'
+
+const subscribeNever = () => () => undefined
 
 export interface SearchGroup<T> {
   readonly key: string
@@ -10,6 +13,7 @@ export interface SearchGroup<T> {
 
 export function Search<T>(props: {
   label: string
+  placeholder?: string
   value: string
   groups: readonly SearchGroup<T>[]
   empty: string
@@ -20,15 +24,16 @@ export function Search<T>(props: {
   onPick: (item: T) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const apple = useSyncExternalStore(
+    subscribeNever,
+    () => isApple(navigator.userAgent),
+    () => null,
+  )
+  const shortcut = apple === null ? null : shortcutOf(apple)
   useEffect(() => {
     const focus = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
-      const target = event.target
-      if (
-        target instanceof HTMLElement
-        && (target.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-      )
-        return
+      if (!opensSearch(event, isApple(navigator.userAgent))) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
       event.preventDefault()
       input.current?.focus()
     }
@@ -50,16 +55,18 @@ export function Search<T>(props: {
         <Autocomplete.Input
           ref={input}
           aria-label={props.label}
-          aria-keyshortcuts="/"
-          placeholder={props.label}
-          className="h-9 w-40 rounded-md border border-edge bg-inset pr-8 pl-3 text-sm text-level1 placeholder:text-level3 wide:w-58"
+          aria-keyshortcuts={shortcut?.keys}
+          placeholder={props.placeholder ?? props.label}
+          className="peer h-9 w-40 rounded-md border border-edge bg-inset pr-8 pl-3 text-sm text-level1 placeholder:text-level3 wide:w-58"
         />
-        <kbd
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-sm border border-rule px-1.5 text-xs font-medium text-level3"
-        >
-          /
-        </kbd>
+        {shortcut && (
+          <kbd
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded-sm border border-rule px-1.5 text-xs font-medium text-level3 peer-not-placeholder-shown:hidden"
+          >
+            {shortcut.hint}
+          </kbd>
+        )}
       </span>
       <Autocomplete.Portal>
         <Autocomplete.Positioner className="z-dialog" sideOffset={4} align="start">

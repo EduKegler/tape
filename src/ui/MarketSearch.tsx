@@ -21,6 +21,7 @@ export function MarketSearch({ venue }: { venue: VenueId }) {
   return (
     <Search<MarketSpec>
       label="Search markets"
+      placeholder="Search"
       value={query}
       groups={groups}
       empty={markets ? 'No market matches' : list.isError ? 'Could not load markets.' : 'Loading markets'}

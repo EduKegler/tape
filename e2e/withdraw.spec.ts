@@ -147,7 +147,7 @@ test(
     await expect(answers).toHaveText([
       /^Taken by Hyperliquid perps[\d:]{8}$/,
       new RegExp(`^Sent 9 USDC on ${ARRIVAL[network]}[\\d:]{8}$`),
-      'Hyperliquid explorer',
+      'Hyperliquid explorer (opens in a new tab)',
     ])
     await expect(slip.getByRole('link', { name: 'Hyperliquid explorer' })).toHaveAttribute(
       'href',
@@ -201,7 +201,7 @@ test(
     await dialog.getByRole('button', { name: `Withdraw 10 USDC to ${ARRIVAL[network]}` }).click()
 
     await expect(dialog.getByRole('alert')).toHaveText(
-      'No answer came back. It may have gone through.Open the Hyperliquid explorer before you withdraw again.',
+      'No answer came back. It may have gone through.Open the Hyperliquid explorer (opens in a new tab) before you withdraw again.',
     )
     await expect.poll(() => withdrawals(hyperliquid.sent).length).toBe(1)
     await amount.fill('12')
@@ -373,7 +373,7 @@ test(
     const slip = dialog.getByRole('region', { name: 'Withdrawal slip' })
     await expect(slip.getByRole('list', { name: 'Answers' }).getByRole('listitem')).toHaveText([
       /^Taken by Hyperliquid perps[\d:]{8}$/,
-      'Check manually. Tape stopped following it after 24 h.Open the Hyperliquid explorer to see where it is.',
+      'Check manually. Tape stopped following it after 24 h.Open the Hyperliquid explorer (opens in a new tab) to see where it is.',
     ])
     await expect(slip.getByRole('link', { name: 'Hyperliquid explorer' })).toHaveAttribute(
       'href',
@@ -413,7 +413,7 @@ test(
     await expect(slip.getByRole('list', { name: 'Answers' }).getByRole('listitem')).toHaveText([
       /^Taken by Hyperliquid perps[\d:]{8}$/,
       new RegExp(`^Sent 9 USDC on ${ARRIVAL[network]}[\\d:]{8}$`),
-      'Hyperliquid explorer',
+      'Hyperliquid explorer (opens in a new tab)',
     ])
     expect(reads).toEqual([])
   },

@@ -21,7 +21,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 const EMAIL_HINT =
-  "Signed in to Hyperliquid with email? Export it from Hyperliquid's settings with Export Email Wallet, import it into your wallet, then connect here."
+  "Signed in to Hyperliquid with email? Export it from Hyperliquid's settings with Export Email Wallet (opens in a new tab), import it into your wallet, then connect here."
 const EXPORT_DOCS = 'https://hyperliquid.gitbook.io/hyperliquid-docs/onboarding/export-your-email-wallet'
 
 async function connectListAndEscape(page: Page) {
@@ -66,6 +66,7 @@ test('a browser with no wallet says so and points at two to install', async ({ p
   await expect(dialog.getByText('No wallet in this browser')).toBeVisible()
   await expect(dialog.getByRole('link', { name: 'Rabby' })).toHaveAttribute('href', 'https://rabby.io')
   await expect(dialog.getByRole('link', { name: 'MetaMask' })).toHaveAttribute('href', 'https://metamask.io')
+  await expect(dialog.getByRole('link', { name: 'Rabby (opens in a new tab)' })).toBeVisible()
   await expect(dialog.getByText(EMAIL_HINT)).toBeVisible()
   await page.mouse.click(20, 600)
   await expect(dialog).toHaveCount(0)

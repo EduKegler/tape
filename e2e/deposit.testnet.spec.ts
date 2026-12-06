@@ -453,7 +453,7 @@ test('a sped up deposit follows the new hash to the credit', async ({ page, wall
   wallet.answerSend(SENT)
 
   const slip = dialog.getByRole('region', { name: 'Deposit slip' })
-  await expect(slip.getByRole('link', { name: /0xefef…efef$/ })).toBeVisible()
+  await expect(slip.getByRole('link', { name: /0xefef…efef \(opens in a new tab\)$/ })).toBeVisible()
   await page.clock.fastForward(5_000)
   await expect(slip.getByRole('status')).toHaveText(/^Credited 10 USDC[\d:]{8}$/)
   expect(chains.unanswered()).toEqual([])

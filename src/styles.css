@@ -112,7 +112,7 @@
   --animate-feed-unwind: feed-unwind 700ms linear both;
   --animate-pop: pop 300ms var(--ease-out) both;
   --animate-module: module 260ms var(--ease-out) both;
-  --animate-scan: scan 2.4s cubic-bezier(0.45, 0, 0.55, 1) 600ms infinite alternate;
+  --animate-scan: scan 2.4s cubic-bezier(0.45, 0, 0.55, 1) 200ms 2 alternate;
   --animate-wipe: wipe 520ms var(--ease-out) 160ms both;
   --animate-print: print 300ms steps(8, end) both;
   --animate-slip-feed: slip-feed 320ms var(--ease-out) both;
