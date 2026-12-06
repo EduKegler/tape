@@ -1,14 +1,33 @@
 import { useEffect, useState } from 'react'
 import { encode } from 'uqr'
-import type { Connector } from 'wagmi'
-import { Button } from '#/ui/primitives'
+import { ErrorMark } from '#/ui/ErrorMark'
+import { Button, LiveSlot } from '#/ui/primitives'
 
 const REVEAL_MS = 300
+const COPIED_MS = 2000
 
-export function PairingQr({ connector, onBack }: { connector: Connector; onBack: () => void }) {
+type PairingMessage = { type: string; data?: unknown }
+type MessageEmitter = {
+  on: (event: 'message', listener: (message: PairingMessage) => void) => void
+  off: (event: 'message', listener: (message: PairingMessage) => void) => void
+}
+
+export function PairingQr({
+  connector,
+  onBack,
+}: {
+  connector: { readonly emitter: MessageEmitter }
+  onBack: () => void
+}) {
   const [uri, setUri] = useState<string | null>(null)
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'refused'>('idle')
   useEffect(() => {
-    const onMessage = ({ type, data }: { type: string; data?: unknown }) => {
+    if (copy !== 'copied') return
+    const timer = setTimeout(() => setCopy('idle'), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copy])
+  useEffect(() => {
+    const onMessage = ({ type, data }: PairingMessage) => {
       if (type === 'display_uri') setUri(String(data))
     }
     connector.emitter.on('message', onMessage)
@@ -42,11 +61,24 @@ export function PairingQr({ connector, onBack }: { connector: Connector; onBack:
           size="lg"
           className="flex-1"
           disabled={!uri}
-          onClick={() => uri && void navigator.clipboard.writeText(uri)}
+          onClick={() =>
+            uri
+            && void navigator.clipboard.writeText(uri).then(
+              () => setCopy('copied'),
+              () => setCopy('refused'),
+            )
+          }
         >
-          Copy link
+          {copy === 'copied' ? 'Link copied' : 'Copy link'}
         </Button>
       </div>
+      <LiveSlot className="sr-only">{copy === 'copied' && 'Link copied'}</LiveSlot>
+      {copy === 'refused' && (
+        <p role="alert" className="mt-3 flex gap-1.5 text-level1">
+          <ErrorMark />
+          <span className="min-w-0">Could not copy the link. Scan the code instead.</span>
+        </p>
+      )}
     </>
   )
 }
