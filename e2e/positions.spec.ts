@@ -84,9 +84,20 @@ const STOP_LOSS = order('BTC', 45, {
 })
 const SELLING = order('BTC', 46, { side: 'A', limitPx: '90000.0' })
 
-async function holding(page: Page, network: Network, positions: readonly unknown[], orders: readonly unknown[]) {
+async function holding(
+  page: Page,
+  network: Network,
+  positions: readonly unknown[],
+  orders: readonly unknown[],
+  reads: Record<string, unknown> = {},
+) {
   const hyperliquid = await fakeHyperliquid(page, network)
-  hyperliquid.account = { ...hyperliquid.account, clearinghouseState: state(positions), frontendOpenOrders: orders }
+  hyperliquid.account = {
+    ...hyperliquid.account,
+    clearinghouseState: state(positions),
+    frontendOpenOrders: orders,
+    ...reads,
+  }
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const ticket = panel(page, 'Order ticket')
   await connectWallet(page, ticket.getByRole('button', { name: 'Connect wallet' }))
@@ -470,9 +481,7 @@ test.describe('fills', () => {
         readFileSync(new URL('../packages/trade/src/__fixtures__/history.hyperliquid.json', import.meta.url), 'utf8'),
       ) as { exchanges: { body?: { type?: string }; response: unknown[] }[] }
       const fills = recorded.exchanges.find((exchange) => exchange.body?.type === 'userFillsByTime')!.response
-      const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
-      hyperliquid.account = { ...hyperliquid.account, userFills: fills.slice(0, 2) }
-      await page.clock.fastForward(10_000)
+      const { account } = await holding(page, network, [BTC_LONG], [], { userFills: fills.slice(0, 2) })
       await account.getByRole('radio', { name: 'Fills' }).click()
       const rows = account.getByRole('row').filter({ has: page.getByRole('cell') })
       // 1774947931885 ms is 2026-03-31 09:05:31.885 UTC and 1774948132164 ms is 09:08:52.164 UTC.
