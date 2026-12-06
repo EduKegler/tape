@@ -57,7 +57,8 @@ function Tab({
   lifts: number
   row: CompareRow | undefined
 }) {
-  const lifting = useWashing(lifts)
+  const live = row?.status === 'live'
+  const lifting = useWashing(lifts) && live
   return (
     <Link
       to="/$venue/$base"
@@ -67,7 +68,13 @@ function Tab({
       data-lifting={lifting || undefined}
       className="group relative flex min-w-0 items-center gap-2.5 border-rule px-4 py-2 text-level3 not-last:border-b hover:bg-raised aria-[current=page]:bg-venue-tab aria-[current=page]:inset-shadow-venue sm:flex-1 sm:py-0 sm:not-last:border-r sm:not-last:border-b-0"
     >
-      {lifts > 0 && <span key={lifts} aria-hidden className="pointer-events-none absolute inset-0 wash" />}
+      {lifts > 0 && (
+        <span
+          key={lifts}
+          aria-hidden
+          className={`pointer-events-none absolute inset-0 wash ${live ? '' : 'invisible'}`}
+        />
+      )}
       <span className="relative flex min-w-0 flex-1 items-center gap-3">
         <span className="flex min-w-0 flex-1 flex-col gap-1.5 leading-none">
           <span className="flex items-center gap-1.5 text-base font-semibold text-level1">
