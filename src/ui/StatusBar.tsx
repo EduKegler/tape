@@ -4,6 +4,8 @@ import { useHubStats } from '#/client/hooks'
 import { sendsOrders } from '#/trade/config'
 import { hubOffline } from './panel-state'
 
+const OFFLINE = 'Offline. No venue socket is open, so every price on screen is frozen. Tape keeps retrying.'
+
 export function StatusBar({ venue }: { venue?: VenueId }) {
   const stats = useHubStats()
   const offline = hubOffline(stats)
@@ -52,9 +54,10 @@ export function StatusBar({ venue }: { venue?: VenueId }) {
       ) : (
         <span>Starting hub…</span>
       )}
-      <span aria-live="polite" className={`ml-auto min-w-0 lg:whitespace-normal ${offline ? 'text-sm text-warn' : ''}`}>
+      <span className={`ml-auto min-w-0 lg:whitespace-normal ${offline ? 'text-sm text-warn' : ''}`}>
+        <span aria-live="polite">{offline ? OFFLINE : ''}</span>
         {offline
-          ? 'Offline. No venue socket is open, so every price on screen is frozen. Tape keeps retrying.'
+          ? null
           : venue !== undefined && sendsOrders(venue)
             ? 'Orders are signed in your browser and sent straight to the venue. Tape has no server in between.'
             : 'Market data comes straight from the venues. Tape has no server in between.'}

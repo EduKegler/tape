@@ -4,6 +4,7 @@ import { RECORDED_AT } from './replay/clock'
 import { CONTROL } from './replay/control'
 import type { Command } from './replay/control'
 import { expect, expectAccessible, openMarket, panel, test } from './fixtures'
+import { LIVE_REGION } from './live'
 
 const LIFT_GAP_MS = 2_000
 
@@ -58,6 +59,20 @@ test('the book announces that it is reconnecting once, not its age every second'
   const book = panel(page, 'Order book')
   await expect(book.getByText(/^Reconnecting · \d+ s old$/)).toBeVisible()
   await expect(book.locator('[aria-live="polite"]')).toHaveText('Reconnecting')
+})
+
+test('a venue that drops is announced once, by the order book', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await send(page, { drop: 'hyperliquid' })
+  await expect(panel(page, 'Order book').getByText(/^Reconnecting · \d+ s old$/)).toBeVisible()
+  await expect(page.locator(LIVE_REGION).filter({ hasText: /Reconnecting/ })).toHaveCount(1)
+})
+
+test('the footer sentence is not announced when the venue changes', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await page.getByRole('navigation', { name: 'Venue' }).getByRole('link', { name: 'Binance' }).click()
+  await expect(page).toHaveURL(/\/binance\//)
+  await expect(footer(page).locator(LIVE_REGION)).toHaveText('')
 })
 
 test('a venue whose socket dropped keeps its quote in the venues table but loses its best mark', async ({ page }) => {
@@ -210,6 +225,10 @@ test('with every socket down the status bar says prices are frozen, in its own h
   ).toBeVisible()
   expect(await box()).toEqual(live)
   await expect(panel(page, 'Order book').getByText(/^Offline · \d+ s old$/)).toBeVisible()
+  await expect(page.locator(LIVE_REGION).filter({ hasText: /Offline/ })).toHaveCount(1)
+  await expect(footer(page).locator(LIVE_REGION)).toHaveText(
+    'Offline. No venue socket is open, so every price on screen is frozen. Tape keeps retrying.',
+  )
   await expect(page.locator('[data-lifting]')).toHaveCount(0)
   await expectAccessible(page)
 })

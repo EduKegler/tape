@@ -54,7 +54,7 @@ export function OrderBook({
   return (
     <Panel
       title="Order book"
-      status={<TopicStatus topic={topic} ageLimit />}
+      status={<TopicStatus topic={topic} ageLimit announce />}
       aside={
         <label className="flex items-center">
           <span className="sr-only">Group</span>
