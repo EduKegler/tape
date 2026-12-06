@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test'
+import type { VenueId } from '@tape/core/ids'
 import { RECORDED_AT } from './replay/clock'
 import { CONTROL } from './replay/control'
 import type { Command } from './replay/control'
@@ -66,6 +67,28 @@ test('a venue whose socket dropped keeps its quote in the venues table but loses
   await expect(binance).not.toContainText('Best bid')
   await expect(venues.getByText(/^Best bid/)).toHaveCount(1)
   await expect(page.locator('[data-lifting]')).toHaveCount(0)
+  await expectAccessible(page)
+})
+
+test('a venue that drops while its tab flashes for a lift stops flashing, so its stale quote stays readable', async ({
+  page,
+}) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const strip = page.getByRole('navigation', { name: 'Venue' })
+  const href = await strip.locator('[data-lifting]').first().getAttribute('href')
+  const venue = href?.split('/')[1] as VenueId
+  await send(page, { drop: venue })
+  const tab = strip.locator(`a[href^="/${venue}/"]`)
+  await expect(tab.getByText('Reconnecting')).toBeVisible()
+  await page.evaluate(() => {
+    const venues = document.querySelector('nav[aria-label="Venue"]')
+    for (const animation of document.getAnimations()) {
+      const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null
+      if (!target || !venues?.contains(target)) continue
+      animation.pause()
+      animation.currentTime = 0
+    }
+  })
   await expectAccessible(page)
 })
 

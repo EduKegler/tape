@@ -127,6 +127,10 @@ const VENUE_PAIRS = [
   ['Venue tab, selected logo', 'venue', 'venue-tab', 'graphic'],
   ['Venue tab, selected read only tag', 'level1', 'level1/12 over venue-tab', 'text'],
   ['Chart legend logo', 'venue', 'surface', 'graphic'],
+  ['Venue tab, live text at the lift wash peak', 'level1', 'accent/20 over surface', 'text'],
+  ['Venue tab, hovered live text at the lift wash peak', 'level1', 'accent/20 over raised', 'text'],
+  ['Venue tab, selected live text at the lift wash peak', 'level1', 'accent/20 over venue-tab', 'text'],
+  ['Venue tab, read only tag at the lift wash peak', 'level1', 'level1/12 over accent/20 over surface', 'text'],
 ]
 
 // WebAIM's published ratio for #767676 on white, so a wrong formula fails before it measures anything.
