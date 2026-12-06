@@ -354,6 +354,8 @@ function TicketForm({
                           onChange={field.handleChange}
                           error={fieldError(field)}
                           hint={<span className="text-level3">From the best price</span>}
+                          hintDescribes
+                          required
                         />
                       )}
                     </form.Field>
@@ -382,6 +384,7 @@ function TicketForm({
                     onChange={field.handleChange}
                     error={fieldError(field)}
                     hint={<span className="text-level3">Empty to trail at once</span>}
+                    hintDescribes
                   />
                 )}
               </form.Field>
@@ -403,6 +406,7 @@ function TicketForm({
                   error={fieldError(field)}
                   warning={priceNote}
                   messageLine
+                  required
                   hint={
                     near ? (
                       <Button
@@ -427,6 +431,7 @@ function TicketForm({
                   {(field) => (
                     <Input
                       label={FIELD_LABEL[name]}
+                      required
                       name={field.name}
                       value={field.state.value}
                       onBlur={field.handleBlur}
@@ -456,6 +461,8 @@ function TicketForm({
                     onChange={field.handleChange}
                     error={fieldError(field)}
                     hint={<span className="text-level3">Up to {caps?.scaleOrders}</span>}
+                    hintDescribes
+                    required
                   />
                 )}
               </form.Field>
@@ -469,6 +476,8 @@ function TicketForm({
                     onChange={field.handleChange}
                     error={fieldError(field)}
                     hint={<span className="text-level3">Last over first</span>}
+                    hintDescribes
+                    required
                   />
                 )}
               </form.Field>
@@ -479,6 +488,8 @@ function TicketForm({
               <Input
                 label={`${kind === 'scale' ? 'Total size' : 'Size'} (${spec.base})`}
                 unit={spec.base}
+                hintDescribes
+                required
                 name={field.name}
                 value={field.state.value}
                 onBlur={field.handleBlur}
@@ -575,6 +586,7 @@ function TicketForm({
                                 {(field) => (
                                   <Input
                                     label={`Size ${index + 1} (%)`}
+                                    required
                                     name={field.name}
                                     value={field.state.value}
                                     onBlur={field.handleBlur}

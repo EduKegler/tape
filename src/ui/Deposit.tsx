@@ -309,6 +309,7 @@ function DepositForm({
       <Input
         inputRef={amountRef}
         label="Amount"
+        required
         name="amount"
         unit="USDC"
         value={draft.text}

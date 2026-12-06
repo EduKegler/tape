@@ -200,6 +200,7 @@ function WithdrawForm({
       <Input
         inputRef={amountRef}
         label="Amount (USDC)"
+        required
         name="amount"
         value={text}
         disabled={withdraw.pending}

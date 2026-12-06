@@ -14,6 +14,8 @@ export function Input({
   warning?: string | null
   messageLine?: boolean
   hint: ReactNode
+  hintDescribes?: boolean
+  required?: boolean
   unit?: string
   onChange: (v: string) => void
   onBlur?: () => void
@@ -22,13 +24,20 @@ export function Input({
 }) {
   const id = useId()
   const message = props.error ? `${id}-error` : props.warning ? `${id}-warning` : undefined
+  const hintId = props.hintDescribes ? `${id}-hint` : undefined
   const fit = props.messageLine ? 'truncate' : ''
   // The hint can be a button, so it sits beside the label and not inside it.
   return (
     <div className="flex flex-col gap-1 text-sm">
       <div className="flex justify-between text-xs text-level3">
         <label htmlFor={id}>{props.label}</label>
-        {props.hint}
+        {hintId ? (
+          <span id={hintId} className="contents">
+            {props.hint}
+          </span>
+        ) : (
+          props.hint
+        )}
       </div>
       <div className="relative">
         <BaseInput
@@ -42,7 +51,8 @@ export function Input({
           onBlur={props.onBlur}
           disabled={props.disabled}
           aria-invalid={Boolean(props.error)}
-          aria-describedby={message}
+          aria-required={props.required}
+          aria-describedby={[message, hintId].filter(Boolean).join(' ') || undefined}
           className={`num h-11 w-full rounded-md border border-edge bg-inset pl-3 text-base font-medium text-level1 aria-invalid:border-err ${props.unit ? 'pr-8' : 'pr-3'}`}
         />
         {props.unit && (

@@ -119,6 +119,17 @@ test('the ticket refuses a size finer than the Hyperliquid step or below it', as
   await expect(ticket.getByText('Enter a size')).toBeVisible()
 })
 
+test('the size field reads its step and both amounts read as required', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const ticket = ticketOf(page)
+  const size = ticket.getByRole('textbox', { name: 'Size (BTC)' })
+  const price = ticket.getByRole('textbox', { name: 'Price (USDC)' })
+  await expect(size).toHaveAccessibleDescription(/^Step /)
+  await expect(size).toHaveAttribute('aria-required', 'true')
+  await expect(price).toHaveAttribute('aria-required', 'true')
+  await expect(price).toHaveAccessibleDescription('')
+})
+
 test('the touch hint fills the price with the best bid, or the best ask on a sell', async ({ page }) => {
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   const ticket = ticketOf(page)

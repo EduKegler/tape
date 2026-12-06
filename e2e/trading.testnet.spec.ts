@@ -548,7 +548,7 @@ test('an order worth less than the venue minimum shows on the size field and is 
   expect(orders(hyperliquid.sent)).toEqual([])
   await expect(size).toHaveAttribute('aria-invalid', 'true')
   await size.fill('0.0002')
-  await expect(size).toHaveAccessibleDescription('')
+  await expect(size).toHaveAccessibleDescription('Step 0.00001')
   expect(orders(hyperliquid.sent)).toEqual([])
 })
 
@@ -633,7 +633,7 @@ test('a retracement of 0 or 100% stops in the ticket and sends nothing', async (
   const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
   for (const value of ['0', '100']) {
     await retracement.fill(value)
-    await expect(retracement).toHaveAccessibleDescription('Above 0 and below 100%')
+    await expect(retracement).toHaveAccessibleDescription('Above 0 and below 100% From the best price')
     await expect(buy).toBeDisabled()
     await expect(buy).toHaveAccessibleDescription('Fix retracement to send.')
   }
@@ -650,10 +650,12 @@ test('switching the retracement unit checks the value against the unit picked', 
   const buy = ticket.getByRole('button', { name: 'Buy / Long BTC' })
   const percent = ticket.getByRole('textbox', { name: 'Retracement (%)' })
   await percent.fill('800')
-  await expect(percent).toHaveAccessibleDescription('Above 0 and below 100%')
+  await expect(percent).toHaveAccessibleDescription('Above 0 and below 100% From the best price')
   await expect(buy).toBeDisabled()
   await ticket.getByRole('radio', { name: 'USDC', exact: true }).click()
-  await expect(ticket.getByRole('textbox', { name: 'Retracement (USDC)' })).toHaveAccessibleDescription('')
+  await expect(ticket.getByRole('textbox', { name: 'Retracement (USDC)' })).toHaveAccessibleDescription(
+    'From the best price',
+  )
   await expect(buy).toBeEnabled()
 })
 
