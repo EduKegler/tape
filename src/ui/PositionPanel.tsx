@@ -128,6 +128,7 @@ function Protect(ctx: Ctx & { readonly touch: Touch | null }) {
     slRoe: armed.sl ? roeText(Number(armed.sl.px)) : '',
   }))
   const busy = last.pending || inFlight.length > 0
+  const hold = useHeldSend(last, inFlight.length > 0, JSON.stringify([draft.tp, draft.sl]))
   const setPrice = (leg: Leg, text: string) => {
     const price = typed(text)
     setDraft((before) => ({ ...before, [leg]: text, [ROE_FIELD[leg]]: Number.isFinite(price) ? roeText(price) : '' }))
@@ -151,7 +152,7 @@ function Protect(ctx: Ctx & { readonly touch: Touch | null }) {
   const wishOf = (leg: Leg): ExitWish =>
     changed.includes(leg) ? { kind: 'set', px: parsePx(draft[leg], spec.scale) } : { kind: 'keep' }
   const send = (wishes: { takeProfit: ExitWish; stopLoss: ExitWish }) =>
-    run({ kind: 'protect', intent: protectIntent(spec, position, orders, caps, wishes) })
+    hold.markSent(run({ kind: 'protect', intent: protectIntent(spec, position, orders, caps, wishes) }))
   const remove = (leg: Leg) => {
     send({
       takeProfit: leg === 'tp' ? { kind: 'remove' } : { kind: 'keep' },
@@ -282,19 +283,18 @@ function Protect(ctx: Ctx & { readonly touch: Touch | null }) {
       </div>
       <div className="flex flex-col gap-2 px-3 pb-3">
         <OrderNote error={last.error} outcome={last.outcome} lookup={last.lookup} />
-        <Button
+        <HeldSendButton
+          phase={hold.phase}
           look="primary"
-          size="tall"
-          className="w-full"
-          disabled={changed.length === 0 || bad || busy}
-          onClick={() => send({ takeProfit: wishOf('tp'), stopLoss: wishOf('sl') })}
-        >
-          {busy
-            ? 'Sending…'
-            : changed.length > 0
+          label={
+            changed.length > 0
               ? `${replacing ? 'Replace' : 'Set'} ${changed.map((leg) => `${leg.toUpperCase()} ${shownPrice(spec, typed(draft[leg]))}`).join(' and ')}`
-              : 'Set TP/SL'}
-        </Button>
+              : 'Set TP/SL'
+          }
+          disabled={changed.length === 0 || bad}
+          onSend={() => send({ takeProfit: wishOf('tp'), stopLoss: wishOf('sl') })}
+          onAskAgain={last.lookup?.askAgain ?? null}
+        />
       </div>
     </>
   )

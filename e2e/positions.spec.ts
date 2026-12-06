@@ -147,6 +147,37 @@ test(
 )
 
 test(
+  'a take profit with no answer holds Set while the venue is asked, and offers it again once the venue lacks it',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet, consoleErrors }) => {
+    const { hyperliquid, account } = await holding(page, network, [BTC_LONG], [])
+    onWrite(hyperliquid, { abort: 'timedout' }, {})
+    const status = deferred<unknown>()
+    const asked: string[] = []
+    hyperliquid.orderStatus = (cloid) => {
+      asked.push(cloid)
+      return status.promise
+    }
+    await account.getByRole('button', { name: 'Add TP/SL to BTC' }).click()
+    const ruler = page.getByRole('dialog', { name: /^BTC Long/ })
+    await ruler.getByRole('textbox', { name: 'Take profit price' }).fill('84000')
+    await ruler.getByRole('button', { name: 'Set TP 84,000' }).click()
+
+    await expect(ruler.getByRole('alert')).toContainText('Asking the venue for this order…')
+    await expect.poll(() => asked).toHaveLength(1)
+    await expect(ruler.getByRole('button', { name: 'Checking the venue…' })).toBeDisabled()
+    await expect(ruler.getByRole('button', { name: 'Set TP 84,000' })).toHaveCount(0)
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
+
+    status.resolve(UNKNOWN_OID)
+    await expect(ruler.getByRole('alert')).toContainText('The venue does not show this order.')
+    await expect(ruler.getByRole('button', { name: 'Send again: Set TP 84,000' })).toBeEnabled()
+    expect(writes(hyperliquid.sent)).toHaveLength(1)
+    expect(consoleErrors.splice(0).filter((error) => !error.includes(hyperliquid.exchangeUrl))).toEqual([])
+  },
+)
+
+test(
   'an armed take profit moves five ticks per arrow and goes out as a modify',
   { tag: '@each-network' },
   async ({ page, network, wallet: _wallet }) => {
