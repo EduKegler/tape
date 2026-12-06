@@ -338,7 +338,7 @@ export function CandleChart({
         tabIndex={0}
         onKeyDown={onKey}
         onBlur={onBlur}
-        className="absolute inset-0 isolate focus-visible:-outline-offset-2"
+        className="absolute inset-0 isolate focus-visible:-outline-offset-2!"
       />
       <p id={descriptionId} className="sr-only">
         {`${summary} ${CHART_KEYS}`.trim()}
