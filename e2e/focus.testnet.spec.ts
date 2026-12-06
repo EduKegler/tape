@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { connectWallet, deferred, expect, openMarket, panel, test } from './fixtures'
 import { ACCEPTED, fakeHyperliquid, replyOf, resting } from './hyperliquid'
@@ -99,6 +100,21 @@ test('Enter in a ticket field sends and moves focus to the send button', async (
   const { ticket, answer } = await holdOrder(page)
   await ticket.getByRole('textbox', { name: 'Size (BTC)' }).press('Enter')
   await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeFocused()
+  answer.resolve(resting(7))
+})
+
+test('the keyboard can scroll the ticket while it sends', async ({ page, wallet: _wallet }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const { ticket, answer } = await holdOrder(page)
+  await ticket.getByRole('button', { name: /^Buy \/ Long BTC/ }).press('Enter')
+  await expect(ticket.getByRole('button', { name: 'Sending…' })).toBeVisible()
+  const scroller = ticket.locator('form > *').first()
+  expect(await scroller.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  const { violations } = await new AxeBuilder({ page })
+    .include('form:has(fieldset)')
+    .withRules(['scrollable-region-focusable'])
+    .analyze()
+  expect(violations).toEqual([])
   answer.resolve(resting(7))
 })
 
