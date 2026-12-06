@@ -30,6 +30,7 @@ import { groupedAmount, shortAddress } from './format'
 import { useNow } from './now'
 import { Button, Dialog, Input, Select, TextLink } from './primitives'
 import { TornEdge } from './TornEdge'
+import { useWashing } from './wash'
 import { afterText } from './deposit-text'
 
 const plain = (units: bigint) => formatUnits(units, USDC_DECIMALS)
@@ -377,11 +378,12 @@ function Slip({
   washed?: boolean
   children?: ReactNode
 }) {
+  const lifting = useWashing(washed ? 1 : 0)
   return (
     <section
       aria-label="Deposit slip"
       data-deposit-stage={stage}
-      className={`relative bg-surface px-3 pt-3 pb-4 text-sm text-level2 tabular-nums ${washed ? 'wash' : ''}`}
+      className={`relative bg-surface px-3 pt-3 pb-4 text-sm text-level2 tabular-nums ${washed ? 'wash' : ''} ${lifting ? 'wash-lift' : ''}`}
     >
       <TornEdge />
       <h3 className="flex items-baseline justify-between text-base font-semibold text-level1">

@@ -116,6 +116,7 @@ const PAIRS = [
   ['Read only ticket, link', 'level1', 'option over ticket', 'text'],
   ['Read only ticket, link hover', 'level1', 'option-hover over ticket', 'text'],
   ['Connect panel QR module', 'ink-contrast', 'accent', 'graphic'],
+  ['Deposit and withdrawal slip, lifted text at the wash peak', 'level1', 'accent/20 over inset', 'text'],
 ]
 
 const VENUE_PAIRS = [

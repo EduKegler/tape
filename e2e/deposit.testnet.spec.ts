@@ -1,6 +1,7 @@
 import { encodeFunctionData, erc20Abi } from 'viem'
 import type { Page } from '@playwright/test'
 import { fakeChains } from './chain'
+import { washedText } from './contrast'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid } from './hyperliquid'
 import { RECORDED_AT } from './replay/clock'
@@ -494,4 +495,28 @@ test('a second tab does not overwrite an outcome the first tab stored', async ({
   await expect(panel(other, 'Account').getByRole('button', { name: 'Deposit of 10 USDC reverted' })).toBeVisible()
   expect(chains.unanswered()).toEqual([])
   expect(otherChains.unanswered()).toEqual([])
+})
+
+test('a deposit slip keeps its text readable while it washes on the credit', async ({ page, wallet }) => {
+  wallet.holdSends()
+  const { dialog, chains, hyperliquid, amount } = await openDeposit(page)
+  await amount.fill('10')
+  await dialog.getByRole('button', { name: 'Deposit 10 USDC from Arbitrum Sepolia' }).click()
+  await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
+  chains.mine(SENT)
+  wallet.answerSend(SENT)
+  const answers = dialog.getByRole('region', { name: 'Deposit slip' }).getByRole('list', { name: 'Answers' })
+  await expect(answers.getByRole('listitem')).toHaveCount(3)
+
+  const washing = washedText(page, 'section[aria-label="Deposit slip"]')
+  // Hyperliquid's ledger names a bridge deposit by the Arbitrum transaction hash.
+  hyperliquid.account.userNonFundingLedgerUpdates = [
+    { time: RECORDED_AT + 30_000, hash: SENT, delta: { type: 'deposit', usdc: '10.0' } },
+  ]
+  await page.clock.fastForward(5_000)
+  const texts = await washing
+  expect(texts.length).toBeGreaterThan(0)
+  expect(texts.map(({ text }) => text)).toContain('From')
+  // WCAG 2.2 1.4.3: 4.5:1 for text under 24px.
+  expect(texts.filter(({ ratio }) => ratio < 4.5)).toEqual([])
 })
