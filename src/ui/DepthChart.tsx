@@ -4,6 +4,7 @@ import { splitMarketKey } from '@tape/core/ids'
 import type { Base, MarketKey } from '@tape/core/ids'
 import { useFrameEffect } from '#/client/hooks'
 import type { DepthFrame, DepthSide } from '#/core/topics'
+import { amount, depthName, depthTotals, reachOf } from './depth-text'
 import { formatPrice } from './format'
 import { Panel } from './Panel'
 import { TopicStatus } from './PanelStatus'
@@ -11,13 +12,6 @@ import { marketQuery } from './queries'
 
 function cssVar(el: Element, name: string): string {
   return getComputedStyle(el).getPropertyValue(name).trim()
-}
-
-const amount = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 2 })
-
-function reachOf(frame: DepthFrame): number | null {
-  if (!frame.bids.px.length || !frame.asks.px.length || !frame.mid) return null
-  return Math.min(frame.mid - (frame.bids.px.at(-1) ?? frame.mid), (frame.asks.px.at(-1) ?? frame.mid) - frame.mid)
 }
 
 function draw(canvas: HTMLCanvasElement, frame: DepthFrame, base: Base, decimals: number): void {
@@ -31,17 +25,9 @@ function draw(canvas: HTMLCanvasElement, frame: DepthFrame, base: Base, decimals
   if (!ctx) return
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, width, height)
-  const reach = reachOf(frame)
-  if (reach === null) return
-  const lo = frame.mid - reach
-  const hi = frame.mid + reach
-  const cumAt = (side: DepthSide, inside: (px: number) => boolean) => {
-    let cumulative = 0
-    for (let level = 0; level < side.px.length && inside(side.px[level]!); level++) cumulative = side.cum[level]!
-    return cumulative
-  }
-  const bidTotal = cumAt(frame.bids, (price) => price >= lo)
-  const askTotal = cumAt(frame.asks, (price) => price <= hi)
+  const totals = depthTotals(frame)
+  if (!totals) return
+  const { lo, hi, bidTotal, askTotal } = totals
   const max = Math.max(bidTotal, askTotal) || 1
   const priceX = (px: number) => ((px - lo) / (hi - lo)) * width
   const floor = height - 18
@@ -95,11 +81,17 @@ export function DepthChart({ market, base }: { market: MarketKey; base: Base }) 
   const last = useRef<DepthFrame | null>(null)
   const raf = useRef(0)
   const [reach, setReach] = useState<string | null>(null)
+  const [name, setName] = useState('Cumulative order book depth')
+  const namedAt = useRef(0)
   const decimals = useQuery(marketQuery(splitMarketKey(market).venue, base)).data?.scale.px ?? 2
   useFrameEffect({ kind: 'depth', market }, (frame) => {
     last.current = frame
     const span = reachOf(frame)
     setReach(span === null ? null : formatPrice(span, decimals))
+    if (Date.now() - namedAt.current >= 5_000) {
+      namedAt.current = Date.now()
+      setName(depthName(frame, base, decimals))
+    }
     cancelAnimationFrame(raf.current)
     raf.current = requestAnimationFrame(() => canvas.current && draw(canvas.current, frame, base, decimals))
   })
@@ -116,7 +108,7 @@ export function DepthChart({ market, base }: { market: MarketKey; base: Base }) 
       status={<TopicStatus topic={{ kind: 'depth', market }} ageLimit />}
       aside={reach && <span className="text-sm text-level3">±{reach} from mid</span>}
     >
-      <canvas ref={canvas} className="absolute inset-0 size-full" aria-label="Cumulative order book depth" role="img" />
+      <canvas ref={canvas} className="absolute inset-0 size-full" aria-label={name} role="img" />
     </Panel>
   )
 }

@@ -61,6 +61,11 @@ test('the depth chart draws the book', async ({ page }) => {
   // Hyperliquid's l2Book frames are whole 20-level books. In both recorded BTC frames the deepest ask sits 19.5 from the mid,
   // nearer than the deepest bid: 80595/80596 with asks to 80615 and bids to 80568 (mid 80595.5), and 80608/80609 with 80628 and 80582.
   await expect(panel(page, 'Depth').getByText('±19.5 from mid', { exact: true })).toBeVisible()
+  // The two recorded BTC l2Book frames, summed by hand within 19.5 of each mid: 25.45079 and 127.24615 around 80,608.5,
+  // 13.03318 and 146.63744 around 80,595.5. The replay alternates them.
+  await expect(depth).toHaveAccessibleName(
+    /^Cumulative order book depth\. Bids (25\.45 BTC, asks 127\.25 BTC within ±19\.5 of mid 80,608\.5|13\.03 BTC, asks 146\.64 BTC within ±19\.5 of mid 80,595\.5)\.$/,
+  )
   await expect
     .poll(() =>
       depth.evaluate((canvas: HTMLCanvasElement) =>
