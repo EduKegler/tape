@@ -3,6 +3,7 @@ import type { Network } from '@tape/core/ids'
 import { washedText } from './contrast'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { ACCEPTED, fakeHyperliquid } from './hyperliquid'
+import { LIVE_REGION } from './live'
 import type { ExchangeBody } from './hyperliquid'
 import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
@@ -116,6 +117,7 @@ test(
       /^Taken by Hyperliquid perps[\d:]{8}$/,
       new RegExp(`^Arrives in[45]:\\d\\dThe bridge signs it, then it pays out on ${ARRIVAL[network]}\\.$`),
     ])
+    await expect(slip.locator(LIVE_REGION).filter({ hasText: /^Arrives in/ })).toHaveText('Arrives in')
     const [sent] = withdrawals(hyperliquid.sent) as [ExchangeBody]
     expect(sent.action).toEqual({
       type: 'withdraw3',

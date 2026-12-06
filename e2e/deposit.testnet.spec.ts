@@ -4,6 +4,7 @@ import { fakeChains } from './chain'
 import { washedText } from './contrast'
 import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { fakeHyperliquid } from './hyperliquid'
+import { LIVE_REGION } from './live'
 import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
 
@@ -279,6 +280,7 @@ test('a sent deposit lets the trader leave, waits beside Deposit, and Deposit op
     /^Confirmed on Arbitrum Sepolia[\d:]{8}$/,
     /^Credit due in0:\d\dWaiting for Hyperliquid to credit the bridge deposit$/,
   ])
+  await expect(slip.locator(LIVE_REGION).filter({ hasText: /^Credit due in/ })).toHaveText('Credit due in')
   await expect(dialog.getByRole('button', { name: 'Close and keep trading' })).toBeFocused()
   await expectAccessible(page)
 

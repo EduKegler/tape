@@ -564,17 +564,21 @@ function Line({
   label,
   value,
   tone = '',
+  live = false,
   children,
 }: {
   label: ReactNode
   value?: ReactNode
   tone?: string
+  live?: boolean
   children?: ReactNode
 }) {
   return (
     <span className="flex flex-col gap-0.5">
       <span className="flex items-baseline justify-between gap-3">
-        <span className={tone}>{label}</span>
+        <span role={live ? 'status' : undefined} className={tone}>
+          {label}
+        </span>
         {value !== undefined && <span className="num text-level2">{value}</span>}
       </span>
       {children !== undefined && <span className="text-xs text-level3">{children}</span>}
@@ -659,8 +663,9 @@ function Receipt({
     const left = route ? creditDueIn(record, route, now) : 0
     lines.push([
       'relaying',
-      <span key="relaying" role="status">
+      <span key="relaying">
         <Line
+          live
           label={left > 0 ? 'Credit due in' : `Due now, waiting for ${venue.destination}`}
           value={left > 0 ? countdown(left) : undefined}
         >

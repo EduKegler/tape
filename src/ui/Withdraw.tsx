@@ -343,10 +343,20 @@ function stamps(account: AccountRef, venue: WithdrawVenue, state: SlipState): [s
   return lines
 }
 
-function Stamp({ label, value, children }: { label: string; value?: string; children?: ReactNode }) {
+function Stamp({
+  label,
+  value,
+  live = false,
+  children,
+}: {
+  label: string
+  value?: string
+  live?: boolean
+  children?: ReactNode
+}) {
   return (
     <span className="flex items-baseline justify-between gap-3">
-      <span>{label}</span>
+      <span role={live ? 'status' : undefined}>{label}</span>
       {value && <span className="num text-level2">{value}</span>}
       {children}
     </span>
@@ -357,11 +367,11 @@ function Arrival({ sent, venue, chain }: { sent: SentWithdrawal; venue: Withdraw
   const now = useNow(true)
   const left = sent.nonce + venue.eta * 1000 - now
   return (
-    <span role="status" className="flex flex-col gap-0.5">
+    <span className="flex flex-col gap-0.5">
       {left > 0 ? (
-        <Stamp label="Arrives in" value={countdown(left)} />
+        <Stamp live label="Arrives in" value={countdown(left)} />
       ) : (
-        <Stamp label="Due now, waiting for the ledger" />
+        <Stamp live label="Due now, waiting for the ledger" />
       )}
       <span className="text-xs text-level3">The bridge signs it, then it pays out on {chain}.</span>
     </span>
