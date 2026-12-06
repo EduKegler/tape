@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toBase } from '@tape/core/ids'
-import { SITEMAP_PATHS, marketHead, robots, sitemap } from './seo'
+import { SITEMAP_PATHS, marketHead, notFoundHead, robots, sitemap } from './seo'
 
 const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC') } as const
 
@@ -45,6 +45,13 @@ describe('marketHead', () => {
     expect(marketHead({ ...btc, network: 'mainnet', site: undefined }).meta).not.toContainEqual(
       expect.objectContaining({ name: 'robots' }),
     )
+  })
+})
+
+describe('notFoundHead', () => {
+  it('says testnet in the title only on testnet', () => {
+    expect(notFoundHead('mainnet').meta).toEqual([{ title: 'Page not found · Tape' }])
+    expect(notFoundHead('testnet').meta).toEqual([{ title: 'Page not found · Tape testnet' }])
   })
 })
 

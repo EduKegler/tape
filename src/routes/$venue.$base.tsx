@@ -4,12 +4,13 @@ import { z } from 'zod'
 import { INTERVALS, isBase, isVenueId, marketKey } from '@tape/core/ids'
 import type { Base, VenueId } from '@tape/core/ids'
 import { NETWORK, SITE_URL, VENUES } from '#/site'
-import { marketHead } from '#/seo'
+import { marketHead, notFoundHead } from '#/seo'
 import { CandleChart } from '#/ui/CandleChart'
 import { Compare } from '#/ui/Compare'
 import { DepthChart } from '#/ui/DepthChart'
 import { Header } from '#/ui/Header'
 import { OrderBook } from '#/ui/OrderBook'
+import { PageNotice } from '#/ui/PageNotice'
 import { marketQuery } from '#/ui/queries'
 import { StatusBar } from '#/ui/StatusBar'
 import { Ticket } from '#/ui/Ticket'
@@ -43,7 +44,7 @@ export const Route = createFileRoute('/$venue/$base')({
           network: NETWORK,
           site: SITE_URL,
         })
-      : {},
+      : notFoundHead(NETWORK),
   component: Market,
 })
 
@@ -109,14 +110,17 @@ function Market() {
 
 function Unlisted({ venue, base }: { venue: VenueId; base: Base }) {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-      <h1 className="text-lg text-level1">
-        Tape does not show {base} on {VENUES[venue].label}
-      </h1>
+    <PageNotice
+      heading={
+        <>
+          Tape does not show {base} on {VENUES[venue].label}
+        </>
+      }
+    >
       <p className="text-sm text-level3">
         {VENUES[venue].label} does not list it, or Tape leaves it out. Pick another market in the header or another
         venue above.
       </p>
-    </main>
+    </PageNotice>
   )
 }

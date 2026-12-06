@@ -39,6 +39,10 @@ export function marketHead({ venue, venueLabel, base, network, site }: MarketPag
   return { meta, links }
 }
 
+export function notFoundHead(network: Network) {
+  return { meta: [{ title: `Page not found · Tape${network === 'testnet' ? ' testnet' : ''}` }] }
+}
+
 export function sitemap(origin: string, paths: readonly string[]): string {
   const urls = paths.map((path) => `  <url><loc>${new URL(path, origin).href}</loc></url>`)
   return [
