@@ -1,9 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { fakeChains } from './chain'
-import { connectWallet, deferred, expect, openMarket, panel, test } from './fixtures'
+import { connectWallet, deferred, expect, openMarket, panel, settled, test } from './fixtures'
 import { ACCEPTED, fakeHyperliquid, replyOf, resting } from './hyperliquid'
 import type { Answer } from './hyperliquid'
+import { ACCOUNTS } from './wallet'
 
 const position = (coin: string, szi: string, entryPx: string, positionValue: string) => ({
   type: 'oneWay',
@@ -168,6 +169,44 @@ test('a revoke that goes through moves focus to the account tab', async ({ page,
   await account.getByRole('button', { name: 'Revoke key' }).press('Enter')
   await expect(ticket.getByRole('button', { name: 'Enable trading' })).toBeVisible()
   await expect(account.getByRole('radio', { name: /^Positions/ })).toBeFocused()
+})
+
+test('the Max button in the withdraw dialog is a 24 px target', async ({ page, wallet: _wallet }) => {
+  const hyperliquid = await fakeHyperliquid(page, 'testnet')
+  const summary = { accountValue: '50.0', totalNtlPos: '0.0', totalRawUsd: '50.0', totalMarginUsed: '0.0' }
+  hyperliquid.account.clearinghouseState = {
+    marginSummary: summary,
+    crossMarginSummary: summary,
+    crossMaintenanceMarginUsed: '0.0',
+    withdrawable: '50.0',
+    assetPositions: [],
+    time: 0,
+  }
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
+  await panel(page, 'Account').getByRole('button', { name: 'Withdraw', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Withdraw USDC from Hyperliquid perps' })
+  await expect(dialog.getByRole('button', { name: /^Max / })).toBeVisible()
+  await settled(page)
+  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withRules(['target-size']).analyze()
+  expect(violations).toEqual([])
+})
+
+test('the Max button in the deposit dialog is a 24 px target', async ({ page, wallet: _wallet }) => {
+  // Hyperliquid's testnet bridge takes this USDC on Arbitrum Sepolia, from Hyperliquid's bridge docs.
+  const arbitrumSepolia = 421614
+  const bridgeUsdc = '0x1baAbB04529D43a73232B713C0FE471f7c7334d5'
+  await fakeHyperliquid(page, 'testnet')
+  const chains = await fakeChains(page, 'testnet')
+  chains.fund(arbitrumSepolia, ACCOUNTS.alice, { native: 10n ** 16n, tokens: { [bridgeUsdc]: 50_000_000n } })
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
+  await panel(page, 'Account').getByRole('button', { name: 'Deposit', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Deposit USDC to Hyperliquid perps' })
+  await expect(dialog.getByRole('button', { name: /^Max / })).toBeVisible()
+  await settled(page)
+  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withRules(['target-size']).analyze()
+  expect(violations).toEqual([])
 })
 
 test('typing or an arrow on the closed network picker asks the wallet for nothing', async ({ page, wallet }) => {

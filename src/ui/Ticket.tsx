@@ -589,7 +589,7 @@ function TicketForm({
                           {count > 1 && (
                             <Button
                               look="quiet"
-                              className="h-9 shrink-0"
+                              className="h-9 shrink-0 pb-3"
                               aria-label={`Remove take profit ${index + 1}`}
                               onClick={() => {
                                 rows.removeValue(index)
@@ -605,7 +605,7 @@ function TicketForm({
                         {(withStop) =>
                           count + (withStop ? 1 : 0) < triggerOrders ? (
                             <Button
-                              look="quiet"
+                              look="quiet-split"
                               className="self-start"
                               onClick={() => {
                                 rows.pushValue({ price: '', share: '' })
