@@ -40,7 +40,27 @@ describe('parseWithdrawal', () => {
   it('reads a stored withdrawal back with its amounts as bigints', () => {
     expect(
       parseWithdrawal('{"amount":"10000000","nonce":1793593820807,"sentAt":1793593820900,"before":"50000000"}'),
-    ).toEqual({ amount: 10_000_000n, nonce: 1_793_593_820_807, sentAt: 1_793_593_820_900, before: 50_000_000n })
+    ).toEqual({
+      amount: 10_000_000n,
+      nonce: 1_793_593_820_807,
+      sentAt: 1_793_593_820_900,
+      before: 50_000_000n,
+      outcome: null,
+    })
+  })
+
+  it('reads back what the venue sent, so the receipt stays after Tape stops looking', () => {
+    expect(
+      parseWithdrawal(
+        '{"amount":"10000000","nonce":1793593820807,"sentAt":1793593820900,"before":"50000000","outcome":{"stage":"finalized","received":"9000000","at":1793594060807}}',
+      ),
+    ).toEqual({
+      amount: 10_000_000n,
+      nonce: 1_793_593_820_807,
+      sentAt: 1_793_593_820_900,
+      before: 50_000_000n,
+      outcome: { stage: 'finalized', received: 9_000_000n, at: 1_793_594_060_807 },
+    })
   })
 
   it('reads nothing stored as no withdrawal', () => {

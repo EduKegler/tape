@@ -10,8 +10,16 @@ import { track } from '#/analytics/track'
 import { switchOrAddChain } from '#/wallet/config'
 import { guard } from './guard'
 import { contextFor, tradeKeys } from './hooks'
-import { clearWithdrawal, parseWithdrawal, storeWithdrawal, subscribeVault, withdrawalSnapshot } from './vault'
+import {
+  clearWithdrawal,
+  finishWithdrawal,
+  parseWithdrawal,
+  storeWithdrawal,
+  subscribeVault,
+  withdrawalSnapshot,
+} from './vault'
 import type { WithdrawalRecord } from './vault'
+import { followed } from './withdraw-trail'
 
 const WITHDRAW = { kind: 'withdraw' } as const
 
@@ -30,7 +38,7 @@ export function useWithdraw(ref: AccountRef) {
         if (!venue || !connector) throw new Error('No wallet connected')
         const provider = toEip1193(await connector.getProvider())
         const taken = await venue.withdraw(contextFor(ref), walletSigner(provider, ref.owner, switchOrAddChain), amount)
-        storeWithdrawal(ref, { amount: taken.amount, nonce: taken.nonce, sentAt: Date.now(), before })
+        storeWithdrawal(ref, { amount: taken.amount, nonce: taken.nonce, sentAt: Date.now(), before, outcome: null })
         return taken
       }),
     onMutate: () => track({ event: 'withdraw_started', venue: ref.venue }),
@@ -65,17 +73,29 @@ export function useStoredWithdrawal(ref: AccountRef): WithdrawalRecord | null {
   return useMemo(() => parseWithdrawal(raw), [raw])
 }
 
-/** Looks for the withdrawal on the venue until it finalizes. Null before the first answer or with nothing sent. */
-export function useWithdrawProgress(ref: AccountRef, sent: SentWithdrawal | null): WithdrawProgress | null {
+/** Looks for the withdrawal on the venue until it finalizes or Tape stops following it. Null before the first answer or with nothing sent. */
+export function useWithdrawProgress(
+  ref: AccountRef,
+  sent: WithdrawalRecord | null,
+  now: number,
+): WithdrawProgress | null {
   const venue = withdrawVenue(ref)
   const query = useQuery(
     // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the nonce names the withdrawal
     queryOptions<WithdrawProgress, TradeFailure>({
       queryKey: [...tradeKeys(ref).all, 'withdraw', sent?.nonce ?? null],
-      queryFn: venue && sent ? () => guard(ref.venue, () => venue.progress(contextFor(ref), sent)) : skipToken,
+      queryFn:
+        venue && sent && followed(sent, now)
+          ? () =>
+              guard(ref.venue, async () => {
+                const reported = await venue.progress(contextFor(ref), sent)
+                if (reported.stage === 'finalized') finishWithdrawal(ref, sent.nonce, reported)
+                return reported
+              })
+          : skipToken,
       refetchInterval: (state) => (state.state.data?.stage === 'finalized' ? false : (venue?.pollEvery ?? false)),
       staleTime: (state) => (state.state.data?.stage === 'finalized' ? Infinity : 0),
     }),
   )
-  return query.data ?? null
+  return sent?.outcome ?? query.data ?? null
 }

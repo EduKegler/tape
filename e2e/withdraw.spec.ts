@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
-import { connectWallet, expect, expectAccessible, openMarket, panel, test } from './fixtures'
+import { connectWallet, expect, expectAccessible, openMarket, panel, settled, test } from './fixtures'
 import { ACCEPTED, fakeHyperliquid } from './hyperliquid'
 import type { ExchangeBody } from './hyperliquid'
+import { RECORDED_AT } from './replay/clock'
 import { ACCOUNTS } from './wallet'
 
 const DIALOG = 'Withdraw USDC from Hyperliquid perps'
@@ -16,7 +17,7 @@ const EXPLORER: Record<Network, string> = {
 }
 
 /** An account that holds 50 USDC and nothing else, in the shape of Hyperliquid's clearinghouseState docs. */
-async function openWithdraw(page: Page, network: Network) {
+async function openAccount(page: Page, network: Network) {
   const hyperliquid = await fakeHyperliquid(page, network)
   const summary = { accountValue: '50.0', totalNtlPos: '0.0', totalRawUsd: '50.0', totalMarginUsed: '0.0' }
   hyperliquid.account.clearinghouseState = {
@@ -29,12 +30,40 @@ async function openWithdraw(page: Page, network: Network) {
   }
   await openMarket(page, '/hyperliquid/BTC?interval=1m')
   await connectWallet(page, panel(page, 'Order ticket').getByRole('button', { name: 'Connect wallet' }))
+  return hyperliquid
+}
+
+async function openWithdraw(page: Page, network: Network) {
+  const hyperliquid = await openAccount(page, network)
   await panel(page, 'Account').getByRole('button', { name: 'Withdraw', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: DIALOG })
   return { hyperliquid, dialog, amount: dialog.getByRole('textbox', { name: 'Amount (USDC)' }) }
 }
 
 const withdrawals = (sent: readonly ExchangeBody[]) => sent.filter((body) => body.action.type === 'withdraw3')
+
+/** Tape follows a withdrawal for a day after it sends it, the same as a deposit. */
+const FOLLOW_FOR_MS = 24 * 60 * 60_000
+const PAST_THE_FOLLOW = RECORDED_AT - FOLLOW_FOR_MS - 60_000
+
+/** Stores this withdrawal before the first load only, so a reload finds what the app wrote since. */
+const seedWithdrawal = (page: Page, network: Network, record: object) =>
+  page.addInitScript(
+    ([key, value]) => {
+      if (localStorage.getItem(key!) === null) localStorage.setItem(key!, value!)
+    },
+    [`tape:trade:v1:hyperliquid:${network}:${ACCOUNTS.alice.toLowerCase()}:withdrawal`, JSON.stringify(record)],
+  )
+
+/** Every look Tape takes at Hyperliquid's ledger for a finalized withdrawal. */
+function ledgerReads(page: Page) {
+  const reads: unknown[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/info') && request.postData()?.includes('"userNonFundingLedgerUpdates"'))
+      reads.push(request.postDataJSON())
+  })
+  return reads
+}
 
 test(
   'the withdraw form stops an amount the fee eats or the account lacks',
@@ -318,5 +347,94 @@ test(
       'data-withdraw-stage',
       'pending',
     )
+  },
+)
+
+test(
+  'a withdrawal sent a day ago tells the trader to check it, and Tape does not look for it',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    await seedWithdrawal(page, network, {
+      amount: '10000000',
+      nonce: PAST_THE_FOLLOW,
+      sentAt: PAST_THE_FOLLOW,
+      before: '50000000',
+    })
+    const reads = ledgerReads(page)
+    const hyperliquid = await openAccount(page, network)
+    hyperliquid.account.userNonFundingLedgerUpdates = []
+
+    const account = panel(page, 'Account')
+    const trail = account.getByRole('button', { name: 'Withdrawal of 10 USDC check' })
+    await trail.click()
+    const dialog = page.getByRole('dialog', { name: DIALOG })
+    const slip = dialog.getByRole('region', { name: 'Withdrawal slip' })
+    await expect(slip.getByRole('list', { name: 'Answers' }).getByRole('listitem')).toHaveText([
+      /^Taken by Hyperliquid perps[\d:]{8}$/,
+      'Check manually. Tape stopped following it after 24 h.Open the Hyperliquid explorer to see where it is.',
+    ])
+    await expect(slip.getByRole('link', { name: 'Hyperliquid explorer' })).toHaveAttribute(
+      'href',
+      `${EXPLORER[network]}/address/${ACCOUNTS.alice.toLowerCase()}`,
+    )
+    await settled(page)
+    await expectAccessible(page)
+    const fresh = dialog.getByRole('button', { name: 'New withdrawal' })
+    await expect(fresh).toBeVisible()
+    await page.clock.fastForward(30_000)
+    expect(reads).toEqual([])
+
+    await fresh.click()
+    await expect(dialog.getByRole('textbox', { name: 'Amount (USDC)' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(trail).toHaveCount(0)
+  },
+)
+
+test(
+  'a withdrawal Hyperliquid sent keeps its receipt past the day Tape follows it',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    await seedWithdrawal(page, network, {
+      amount: '10000000',
+      nonce: PAST_THE_FOLLOW,
+      sentAt: PAST_THE_FOLLOW,
+      before: '50000000',
+      outcome: { stage: 'finalized', received: '9000000', at: PAST_THE_FOLLOW + 240_000 },
+    })
+    const reads = ledgerReads(page)
+    const hyperliquid = await openAccount(page, network)
+    hyperliquid.account.userNonFundingLedgerUpdates = []
+
+    await panel(page, 'Account').getByRole('button', { name: 'Sent 9 USDC' }).click()
+    const slip = page.getByRole('dialog', { name: DIALOG }).getByRole('region', { name: 'Withdrawal slip' })
+    await expect(slip.getByRole('list', { name: 'Answers' }).getByRole('listitem')).toHaveText([
+      /^Taken by Hyperliquid perps[\d:]{8}$/,
+      new RegExp(`^Sent 9 USDC on ${ARRIVAL[network]}[\\d:]{8}$`),
+      'Hyperliquid explorer',
+    ])
+    expect(reads).toEqual([])
+  },
+)
+
+test(
+  'Tape stops looking for a withdrawal when its day runs out, and says to check it',
+  { tag: '@each-network' },
+  async ({ page, network, wallet: _wallet }) => {
+    const sentAt = RECORDED_AT - FOLLOW_FOR_MS + 30_000
+    await seedWithdrawal(page, network, { amount: '10000000', nonce: sentAt, sentAt, before: '50000000' })
+    const reads = ledgerReads(page)
+    const hyperliquid = await openAccount(page, network)
+    hyperliquid.account.userNonFundingLedgerUpdates = []
+
+    const account = panel(page, 'Account')
+    await expect(account.getByRole('button', { name: /^Withdrawing 10 USDC due$/ })).toBeVisible()
+    await expect.poll(() => reads.length).toBeGreaterThan(0)
+    await page.clock.fastForward(45_000)
+    await expect(account.getByRole('button', { name: 'Withdrawal of 10 USDC check' })).toBeVisible()
+    const looked = reads.length
+    await page.clock.fastForward(60_000)
+    await expect(account.getByRole('button', { name: 'Withdrawal of 10 USDC check' })).toBeVisible()
+    expect(reads).toHaveLength(looked)
   },
 )
