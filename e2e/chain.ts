@@ -30,7 +30,6 @@ const READS = parseAbi([
 const NOTHING: Holdings = { native: 0n, tokens: {} }
 const GAS = 60_000n
 const GWEI = 1_000_000_000n
-const LAYERZERO_FEE = 10n ** 14n
 /** viem calls a replacement sent to its own sender with no value cancelled, so a replaced one goes elsewhere. */
 const ELSEWHERE = `0x${'0'.repeat(39)}1`
 
@@ -40,7 +39,7 @@ export async function fakeChains(page: Page, network: Network) {
   const mined = new Map<Hex, 'success' | 'reverted'>()
   const replacements = new Map<Hex, { readonly by: Hex; readonly reason: 'repriced' | 'replaced' }>()
   const codes = new Map<string, Hex>()
-  const knobs = { estimateRevert: null as string | null, depositLimit: 0n, allowance: 0n }
+  const knobs = { estimateRevert: null as string | null, depositLimit: 0n, allowance: 0n, depositFee: 10n ** 14n }
   const held = (chainId: number, owner: Address) => holdings.get(`${chainId}:${owner.toLowerCase()}`) ?? NOTHING
 
   const call = (chainId: number, { to, data }: Call): Hex => {
@@ -73,7 +72,7 @@ export async function fakeChains(page: Page, network: Network) {
       case 'allowance':
         return encodeFunctionResult({ abi: READS, functionName: 'allowance', result: knobs.allowance })
       case 'getDepositFee':
-        return encodeFunctionResult({ abi: READS, functionName: 'getDepositFee', result: LAYERZERO_FEE })
+        return encodeFunctionResult({ abi: READS, functionName: 'getDepositFee', result: knobs.depositFee })
       case 'getL1Fee':
         return encodeFunctionResult({ abi: READS, functionName: 'getL1Fee', result: 0n })
       case 'tokenAddress2DepositLimit':
@@ -208,6 +207,10 @@ export async function fakeChains(page: Page, network: Network) {
     /** What `tokenAddress2DepositLimit` answers from now on. Zero, the default, is no limit. */
     depositLimit: (limit: bigint) => {
       knobs.depositLimit = limit
+    },
+    /** What `getDepositFee` answers from now on, in wei. 10^14, the default, shows as 0.0001 ETH. */
+    depositFee: (wei: bigint) => {
+      knobs.depositFee = wei
     },
     /** What `allowance` answers from now on, for any owner and spender. */
     allowance: (amount: bigint) => {

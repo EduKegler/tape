@@ -88,6 +88,17 @@ async function l1DataFee(chainId: ChainId, owner: Address, calls: readonly Depos
   return fees.reduce((sum, fee) => sum + fee, 0n)
 }
 
+const termsQuery = (ref: AccountRef, route: DepositRoute, amount: bigint | null) => {
+  const chainId = toChainId(route.chainId)
+  return queryOptions({
+    queryKey: ['deposit', 'terms', ref.venue, chainId, ref.owner, amount?.toString() ?? null],
+    queryFn: amount
+      ? () => route.terms({ fetch: browserFetch, chain: getPublicClient(wagmiConfig, { chainId }) }, ref.owner, amount)
+      : skipToken,
+    staleTime: 30_000,
+  })
+}
+
 export function useDepositQuote(ref: AccountRef, route: DepositRoute, amount: bigint | null): DepositQuote {
   const chainId = toChainId(route.chainId)
   const usdc = useReadContract({
@@ -108,16 +119,7 @@ export function useDepositQuote(ref: AccountRef, route: DepositRoute, amount: bi
   const native = useBalance({ address: ref.owner, chainId })
   const code = useBytecode({ address: ref.owner, chainId })
   const gasPrice = useEstimateFeesPerGas({ chainId })
-  const terms = useQuery(
-    queryOptions({
-      queryKey: ['deposit', 'terms', ref.venue, chainId, ref.owner, amount?.toString() ?? null],
-      queryFn: amount
-        ? () =>
-            route.terms({ fetch: browserFetch, chain: getPublicClient(wagmiConfig, { chainId }) }, ref.owner, amount)
-        : skipToken,
-      staleTime: 30_000,
-    }),
-  )
+  const terms = useQuery({ ...termsQuery(ref, route, amount), refetchInterval: 15_000 })
   const allowed = route.spender === null ? 0n : (allowance.data ?? null)
   const calls = useMemo(
     () => (amount && terms.data && allowed !== null ? route.calls(ref.owner, amount, terms.data, allowed) : null),
@@ -184,6 +186,12 @@ export function useSendDeposit(ref: AccountRef) {
   const { connector } = useWalletConnection()
   const queryClient = useQueryClient()
   const [step, setStep] = useState<SendStep | null>(null)
+  /** A messenger such as LayerZero reprices while the form sits open or an approval lands, so the deposit call carries a fresh quote. */
+  const requote = async (route: DepositRoute, amount: bigint) => {
+    const fresh = await queryClient.query({ ...termsQuery(ref, route, amount), staleTime: 0 })
+    const call = route.calls(ref.owner, amount, fresh, amount).find((candidate) => candidate.kind === 'deposit')
+    return call ? { message: fresh.message, call } : null
+  }
   const mutation = useMutation<Hex, Error, DepositRequest>({
     networkMode: 'always',
     mutationFn: async ({ route, amount, terms, calls }) => {
@@ -220,8 +228,11 @@ export function useSendDeposit(ref: AccountRef) {
         }
         setStep('signing')
         let hash: Hex
+        let message = terms.message
         try {
-          hash = await send(call)
+          const quoted = message ? await requote(route, amount) : null
+          message = quoted?.message ?? message
+          hash = await send(quoted?.call ?? call)
         } catch (error) {
           throw approved
             ? new FailedAfterApproval('The approval went through, the deposit did not', { cause: error })
@@ -231,7 +242,7 @@ export function useSendDeposit(ref: AccountRef) {
           chainId: route.chainId,
           amount,
           fee: terms.fee,
-          message: terms.message,
+          message,
           hash,
           replacement: null,
           sentAt: Date.now(),
