@@ -193,7 +193,11 @@ function exactDecimal(decimal: string): { units: bigint; scale: bigint } {
   return { units: BigInt(`${whole!}${fraction}`), scale: 10n ** BigInt(fraction.length) }
 }
 
-/** Orderly's Order Price Limit page: a buy at most mark × (1 + price range), a sell at least mark × (1 − price range). */
+/**
+ * Orderly's Order Price Limit page: a buy at most mark × (1 + price range), a sell at least mark × (1 − price range).
+ * Orderly checks against the mark when the order lands, and refuses one a tick outside with -1103, so the limit
+ * keeps a tenth of the range in hand for the mark to move.
+ */
 function insidePriceRange(
   spec: Pick<MarketSpec, 'scale' | 'tick'>,
   side: Side,
@@ -202,7 +206,8 @@ function insidePriceRange(
   priceRange: string,
 ): Px {
   const exactMark = exactDecimal(mark)
-  const exactRange = exactDecimal(priceRange)
+  const fullRange = exactDecimal(priceRange)
+  const exactRange = { units: fullRange.units * 9n, scale: fullRange.scale * 10n }
   const numerator =
     exactMark.units
     * (side === 'buy' ? exactRange.scale + exactRange.units : exactRange.scale - exactRange.units)
