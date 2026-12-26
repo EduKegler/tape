@@ -20,10 +20,13 @@ const about = (venue: VenueId, name: string, options: { network?: Network; sends
 }
 
 describe('about text', () => {
-  it("states the market's own tick and size increment, and a minimum only for orders that open or add", () => {
+  it("states the market's own tick and size increment, and the minimum its venue sets", () => {
     expect(about('dydx', 'ETH').market).toMatch(/The tick size is 0\.1\. Order sizes use increments of 0\.001 ETH\.$/)
     expect(about('orderly', 'BTC').market).toContain(
-      'Order sizes use increments of 0.00001 BTC. Orders that open or add to a position must be worth at least 10 USDC.',
+      'Order sizes use increments of 0.00001 BTC. Orderly lists a minimum order value of 10 USDC.',
+    )
+    expect(about('hyperliquid', 'BTC').market).toContain(
+      'Orders that open, add to, or partially close a position must have a notional value of at least $10.',
     )
   })
 
@@ -42,7 +45,7 @@ describe('about text', () => {
   })
 
   it('says whether this build sends orders, and never calls a testnet live', () => {
-    expect(about('dydx', 'BTC').live).toBe('Live dYdX market data. dYdX is read only in Tape.')
+    expect(about('dydx', 'BTC').live).toBe('Live dYdX market data. dYdX is read-only in Tape.')
     expect(about('dydx', 'BTC', { network: 'testnet', sendsOrders: true }).live).toBe(
       "Data from dYdX's testnet, not the real market. Orders are signed in your browser.",
     )

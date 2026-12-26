@@ -31,10 +31,12 @@ export function About({ venue, base }: { venue: VenueId; base: Base }) {
       .slice(0, LINKS_PER_VENUE)
       .map((pinned) => ({ venue: other, base: pinned })),
   )
+  const columns =
+    text.market.length > text.feed.length ? 'xl:grid-cols-[1.4fr_1fr_1fr]' : 'xl:grid-cols-[1fr_1.4fr_1fr]'
   return (
     <Panel title={`About ${base} on ${LABELS[venue]}`}>
       <div className="px-3 py-2 text-sm/snug text-level2 lg:h-full lg:overflow-y-auto">
-        <div className="flex flex-col gap-3 xl:grid xl:grid-cols-[1.12fr_1fr_1fr] xl:gap-4">
+        <div className={`flex flex-col gap-3 xl:grid xl:gap-4 ${columns}`}>
           <p className="tabular-nums">{text.market}</p>
           <p className="tabular-nums">{text.feed}</p>
           <div>
