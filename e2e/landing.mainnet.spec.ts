@@ -93,9 +93,18 @@ test('the terminal shows live panels that only lead to the order book', async ({
   await cover.scrollIntoViewIfNeeded()
   await expect(page.getByText(/^Spread .* bps$/)).toBeVisible()
   const usable = await page
-    .locator('form, input, textarea, select, button:not([aria-pressed])')
-    .evaluateAll((controls) => controls.filter((control) => !control.closest('[inert]')).length)
-  expect(usable, 'controls that are not a venue light').toBe(0)
+    .locator('form, input, textarea, select, button')
+    .evaluateAll((controls) =>
+      controls
+        .filter((control) => !control.closest('[inert]'))
+        .map((control) => /^[a-z]*/i.exec(control.textContent)?.[0]),
+    )
+  expect(usable, 'the only controls are the lights of the four venues').toEqual([
+    'Binance',
+    'Hyperliquid',
+    'dYdX',
+    'Orderly',
+  ])
   await expect(page.getByText(/^(?:Buy \/ Long|Sell \/ Short|Connect|Enable)/)).toHaveCount(0)
   await cover.click()
   await expect(page).toHaveURL(/\/hyperliquid\/BTC$/)
@@ -226,27 +235,47 @@ test.describe('without JavaScript', () => {
   })
 })
 
-// Only Chromium lets a test send real touches, the kind the browser may turn into a scroll.
-if ((process.env.E2E_BROWSER ?? 'chromium') === 'chromium')
-  test.describe('with a finger', () => {
-    test.use({ hasTouch: true, isMobile: true, viewport: { width: 1180, height: 820 } })
+type Spot = readonly [x: number, y: number]
 
-    test('a sideways drag turns the rings and an upward one scrolls the page', async ({ page }) => {
-      await openRings(page)
-      const session = await page.context().newCDPSession(page)
-      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) =>
-        session.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
-      await touch('touchStart', { x: 800, y: 280 })
+/** Real touches, which the browser may turn into a scroll. */
+async function finger(page: Page) {
+  const session = await page.context().newCDPSession(page)
+  const dispatch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: Spot) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] })
+  return {
+    down: (at: Spot) => dispatch('touchStart', at),
+    async slide([fromX, fromY]: Spot, [toX, toY]: Spot) {
+      const steps = 10
+      for (let step = 1; step <= steps; step++)
+        await dispatch('touchMove', [fromX + ((toX - fromX) * step) / steps, fromY + ((toY - fromY) * step) / steps])
       await afterFrames(page, 3)
-      const before = await marks(page)
-      for (let step = 1; step <= 8; step++) await touch('touchMove', { x: 800 + step * 12, y: 280 + step })
-      await afterFrames(page, 3)
-      expect(await movedSince(page, before)).toBeGreaterThan(20)
-      expect(await scrolled(page)).toBe(0)
-      await touch('touchEnd')
-      await touch('touchStart', { x: 800, y: 380 })
-      for (let step = 1; step <= 10; step++) await touch('touchMove', { x: 800 + step, y: 380 - step * 25 })
-      await touch('touchEnd')
-      await expect.poll(() => scrolled(page)).toBeGreaterThan(100)
+    },
+    up: () => dispatch('touchEnd'),
+  }
+}
+
+// Only Chromium lets a test send them.
+if ((process.env.E2E_BROWSER ?? 'chromium') === 'chromium')
+  for (const [device, width, height, at] of [
+    ['phone', 390, 844, [150, 260]],
+    ['tablet', 1180, 820, [800, 380]],
+  ] as const)
+    test.describe(`with a finger on a ${device}`, () => {
+      test.use({ hasTouch: true, isMobile: true, viewport: { width, height } })
+
+      test('a sideways drag holds the rings and an upward one scrolls the page', async ({ page }) => {
+        await openRings(page)
+        const touch = await finger(page)
+        const rings = page.locator('[data-part="grab"]')
+        await touch.down(at)
+        await touch.slide(at, [at[0] + 100, at[1] + 8])
+        await expect(rings).toHaveAttribute('data-held')
+        expect(await scrolled(page)).toBe(0)
+        await touch.up()
+        await expect(rings).not.toHaveAttribute('data-held')
+        await touch.down(at)
+        await touch.slide(at, [at[0] + 10, at[1] - 220])
+        await touch.up()
+        await expect.poll(() => scrolled(page)).toBeGreaterThan(100)
+      })
     })
-  })
