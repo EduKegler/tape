@@ -5,6 +5,7 @@
     ".": {
       "entry": [
         "scripts/*",
+        "src/missing-file-cache.ts",
         ".claude/skills/verify-tape/scripts/*",
         "e2e/build.mjs",
         "e2e/vite.config.ts",

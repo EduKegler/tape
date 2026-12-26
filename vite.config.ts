@@ -81,6 +81,7 @@ export default defineConfig(({ command, mode }) => {
       nitro({
         preset: 'cloudflare-module',
         compatibilityDate: '2026-10-23',
+        plugins: ['./src/missing-file-cache.ts'],
         cloudflare: {
           wrangler: {
             name: VITE_NETWORK === 'mainnet' ? 'tape' : 'tape-testnet',
