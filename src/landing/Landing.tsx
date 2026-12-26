@@ -4,7 +4,9 @@ import { MARK, WORDMARK } from '#/ui/TapeMark'
 import { GapHeading, GapLine } from './Figures'
 import { GapChart } from './GapChart'
 import { OpenBook, SOURCE, SourceLink } from './Links'
+import type { Stage } from './machine/stage'
 import { BTC, MarketProvider } from './market'
+import { SAVES_FRAME, SaveFrame, Sound } from './Tools'
 import { Scene } from './Scene'
 import { Terminal } from './Terminal'
 import { TRADES_ON } from './words'
@@ -22,7 +24,7 @@ function usePastFirst(): boolean {
   return past
 }
 
-function PageHeader() {
+function PageHeader({ stage }: { readonly stage: Stage | null }) {
   const past = usePastFirst()
   return (
     <header className={styles.header} data-past={past || undefined}>
@@ -31,20 +33,25 @@ function PageHeader() {
           <path fill="currentColor" d={`${MARK}${WORDMARK}`} />
         </svg>
       </Link>
-      <div className={styles.tools}>{past && <OpenBook />}</div>
+      <div className={styles.tools}>
+        {stage && <Sound isTucked={past} />}
+        {stage && SAVES_FRAME && !past && <SaveFrame stage={stage} />}
+        {past && <OpenBook />}
+      </div>
     </header>
   )
 }
 
 function Page() {
+  const [stage, setStage] = useState<Stage | null>(null)
   return (
     <div className={styles.page}>
       <a className={styles.skip} href="#venues">
         Skip to the four venues
       </a>
-      <PageHeader />
+      <PageHeader stage={stage} />
       <main>
-        <Scene />
+        <Scene stage={stage} onStage={setStage} />
         <section className={styles.gap}>
           <div className={styles.row}>
             <GapHeading />

@@ -57,7 +57,13 @@ const setOpacity = (element: HTMLElement | SVGElement, opacity: number) => {
 }
 
 /** Draws the rings and runs the scene until the returned function is called. Null without WebGL 2. */
-export function startStage({ root, market, notes, litVenue }: Options): (() => void) | null {
+export interface Stage {
+  readonly stop: () => void
+  /** Draws once more and hands over the canvas, which holds its pixels only until the browser shows the frame. */
+  readonly snapshot: () => HTMLCanvasElement
+}
+
+export function startStage({ root, market, notes, litVenue }: Options): Stage | null {
   const born = performance.now()
   const canvas = part<HTMLCanvasElement>(root, 'stage')
   const books = createBooks(market, born)
@@ -504,10 +510,18 @@ export function startStage({ root, market, notes, litVenue }: Options): (() => v
     resized.observe(element)
   void document.fonts.ready.then(measure)
   start()
-  return () => {
-    stop()
-    events.abort()
-    resized.disconnect()
-    stopTrades()
+  return {
+    stop() {
+      stop()
+      events.abort()
+      resized.disconnect()
+      stopTrades()
+    },
+    snapshot() {
+      const now = performance.now()
+      paint(now, 0, scrollY)
+      reel.draw(now + 1_000)
+      return canvas
+    },
   }
 }

@@ -147,6 +147,25 @@ test('scrolling takes the rings apart into venues, then into strips', async ({ p
   await expect(page.getByText(/^on \S+ (?:spot|perps)$/)).toHaveCount(2)
 })
 
+test('sound is off until it is asked for, and saving a picture is not offered', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = AudioContext
+    window.AudioContext = class extends Real {
+      constructor() {
+        super()
+        document.documentElement.dataset.sound = 'started'
+      }
+    }
+  })
+  await openRings(page)
+  await expect(page.locator('html')).not.toHaveAttribute('data-sound', 'started')
+  await page.getByRole('button', { name: 'Hear the trades' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-sound', 'started')
+  await page.getByRole('button', { name: 'Mute the trades' }).click()
+  await expect(page.getByRole('button', { name: 'Hear the trades' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save this frame' })).toHaveCount(0)
+})
+
 test.describe('on a phone with the browser bars showing', () => {
   test.use({ viewport: { width: 393, height: 659 } })
 

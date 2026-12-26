@@ -16,6 +16,7 @@ import { NOT_LIT, litOf } from './lights'
 import type { Lights } from './lights'
 import { OpenBook, SourceLink } from './Links'
 import { RECORDED_AT, TradeFeed, useMarket } from './market'
+import type { Stage } from './machine/stage'
 import type { Notes } from './notes'
 import { TRADES_ON, nameOf, utcMinute } from './words'
 import styles from './landing.module.css'
@@ -244,15 +245,15 @@ function usePressedRelease(lights: Store<Lights>) {
   }, [lights])
 }
 
-export function Scene() {
+export function Scene({ stage, onStage }: { stage: Stage | null; onStage: (stage: Stage | null) => void }) {
   const market = useMarket()
   const root = useRef<HTMLDivElement>(null)
   const [lights] = useState(() => createStore(NOT_LIT))
   const [notes] = useState(() => createStore<Notes>({ bar: null, tip: null }))
-  const [live, setLive] = useState(false)
+  const live = stage !== null
   usePressedRelease(lights)
   useEffect(() => {
-    let stop: (() => void) | null = null
+    let started: Stage | null = null
     let isGone = false
     const begin = async () => {
       // The text is on screen before the drawing code is asked for.
@@ -260,16 +261,17 @@ export function Scene() {
       await nextFrame()
       const { startStage } = await import('./machine/stage')
       if (isGone || !root.current) return
-      stop = startStage({ root: root.current, market, notes, litVenue: () => litOf(lights.get()) })
-      setLive(stop !== null)
+      started = startStage({ root: root.current, market, notes, litVenue: () => litOf(lights.get()) })
+      onStage(started)
     }
     // The still picture stays when the drawing cannot start.
     begin().catch((error: unknown) => report(error, 'landing', true))
     return () => {
       isGone = true
-      stop?.()
+      started?.stop()
+      onStage(null)
     }
-  }, [market, notes, lights])
+  }, [market, notes, lights, onStage])
   return (
     <div ref={root} className={styles.scene}>
       {live && <TradeFeed />}
