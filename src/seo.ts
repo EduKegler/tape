@@ -51,7 +51,7 @@ function pageHead({ title, description, path, network, site }: Page) {
 export function marketHead({ venue, venueLabel, base, network, site, listed }: MarketPage) {
   return pageHead({
     title: titled(`${base} on ${venueLabel} · ${listed ? 'Live order book' : 'Not shown'}`, network),
-    description: `Live ${base} order book, trades, depth and candles on ${venueLabel}, beside the best bid and ask on the other venues.`,
+    description: `Live ${base} ${venue === 'binance' ? 'spot' : 'perp'} order book on ${venueLabel}, with trades, depth and candles. Compare the best bid and ask across venues.`,
     path: marketPath(venue, base),
     network,
     site,
@@ -62,7 +62,7 @@ export function termsHead(network: Network, site: string | undefined) {
   return pageHead({
     title: titled('Terms', network),
     description:
-      "Tape's terms: it holds none of your funds, any fee it adds to Hyperliquid orders, and where perps are not allowed.",
+      "Tape doesn't hold your funds. Read about fees on Hyperliquid orders and where you can't trade perps through Tape.",
     path: '/terms',
     network,
     site,

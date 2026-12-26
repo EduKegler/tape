@@ -12,7 +12,7 @@ describe('marketHead', () => {
         {
           name: 'description',
           content:
-            'Live BTC order book, trades, depth and candles on Hyperliquid, beside the best bid and ask on the other venues.',
+            'Live BTC perp order book on Hyperliquid, with trades, depth and candles. Compare the best bid and ask across venues.',
         },
         { property: 'og:type', content: 'website' },
         { property: 'og:site_name', content: 'Tape' },
@@ -20,7 +20,7 @@ describe('marketHead', () => {
         {
           property: 'og:description',
           content:
-            'Live BTC order book, trades, depth and candles on Hyperliquid, beside the best bid and ask on the other venues.',
+            'Live BTC perp order book on Hyperliquid, with trades, depth and candles. Compare the best bid and ask across venues.',
         },
         { property: 'og:url', content: 'https://tape.example/hyperliquid/BTC' },
         { name: 'twitter:card', content: 'summary' },
@@ -58,7 +58,7 @@ describe('termsHead', () => {
   it('points the canonical and og:url at the terms, with a description of its own', () => {
     const head = termsHead('mainnet', 'https://tape.example')
     const description =
-      "Tape's terms: it holds none of your funds, any fee it adds to Hyperliquid orders, and where perps are not allowed."
+      "Tape doesn't hold your funds. Read about fees on Hyperliquid orders and where you can't trade perps through Tape."
     expect(head.links).toEqual([{ rel: 'canonical', href: 'https://tape.example/terms' }])
     expect(head.meta).toEqual([
       { title: 'Terms · Tape' },

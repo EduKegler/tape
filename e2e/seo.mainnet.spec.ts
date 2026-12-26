@@ -18,7 +18,7 @@ test('a market page names its market in an H1 and describes it, with nothing ask
   await expect(page.getByRole('heading', { level: 1, name: 'BTC order book on dYdX' })).toBeAttached()
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     'content',
-    'Live BTC order book, trades, depth and candles on dYdX, beside the best bid and ask on the other venues.',
+    'Live BTC perp order book on dYdX, with trades, depth and candles. Compare the best bid and ask across venues.',
   )
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     'content',
