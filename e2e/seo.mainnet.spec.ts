@@ -58,6 +58,11 @@ test('at 1280×800 the About card shows all of its text and links', async ({ pag
     await expect(about.getByRole('link')).toHaveCount(6)
     for (const link of await about.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 0.95 })
     expect(
+      await about
+        .getByRole('link')
+        .evaluateAll((links) => links.every((link) => link.scrollHeight <= link.clientHeight)),
+    ).toBe(true)
+    expect(
       await about.evaluate((card) =>
         [...card.querySelectorAll('p')].every(
           (paragraph) => paragraph.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom,

@@ -32,7 +32,7 @@ export function About({ venue, base }: { venue: VenueId; base: Base }) {
       .map((pinned) => ({ venue: other, base: pinned })),
   )
   const columns =
-    text.market.length > text.feed.length ? 'xl:grid-cols-[1.4fr_1fr_1fr]' : 'xl:grid-cols-[1fr_1.4fr_1fr]'
+    text.market.length > text.feed.length ? 'xl:grid-cols-[1.4fr_1fr_18rem]' : 'xl:grid-cols-[1fr_1.4fr_18rem]'
   return (
     <Panel title={`About ${base} on ${LABELS[venue]}`}>
       <div className="px-3 py-2 text-sm/snug text-level2 lg:h-full lg:overflow-y-auto">
