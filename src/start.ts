@@ -18,13 +18,14 @@ const csp = createMiddleware().server(async ({ next }) => {
 })
 
 // TanStack Router redirects a trailing slash too, but always with a 307, which tells search engines the move is temporary.
-const trailingSlash = createMiddleware().server(({ request, next }) => {
+const moved = createMiddleware().server(({ request, next }) => {
   const url = new URL(request.url)
-  if (url.pathname === '/' || !url.pathname.endsWith('/')) return next()
+  const { pathname } = url
   while (url.pathname.length > 1 && url.pathname.endsWith('/')) url.pathname = url.pathname.slice(0, -1)
-  return Response.redirect(url, 308)
+  if (url.pathname === '/landing') url.pathname = '/'
+  return url.pathname === pathname ? next() : Response.redirect(url, 308)
 })
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [createCsrfMiddleware({ filter: (ctx) => ctx.handlerType === 'serverFn' }), trailingSlash, csp],
+  requestMiddleware: [createCsrfMiddleware({ filter: (ctx) => ctx.handlerType === 'serverFn' }), moved, csp],
 }))

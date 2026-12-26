@@ -4,22 +4,12 @@ import { expect, openMarket, test } from './fixtures'
 
 const FLUSH_MS = 5_000
 
-test('a landing link keeps its UTM tags through the root redirect and the first pageview carries them', async ({
-  page,
-}) => {
-  await openMarket(page, '/?utm_source=reddit&utm_campaign=launch&ref=abc')
-  await expect(page).toHaveURL(/\/hyperliquid\/BTC\?/)
-  const url = new URL(page.url())
-  expect(url.searchParams.get('utm_source')).toBe('reddit')
-  expect(url.searchParams.get('utm_campaign')).toBe('launch')
+test('the first pageview of the home page carries the UTM tags of the link', async ({ page }) => {
+  await page.goto('/?utm_source=reddit&utm_campaign=launch&ref=abc')
+  await expect(page.locator('[data-stage="live"]')).toBeAttached()
 
   expect(await firstBeacon(page)).toMatchObject({
-    events: [
-      [
-        expect.any(Number),
-        { event: '$pageview', path: '/hyperliquid/BTC', utm_source: 'reddit', utm_campaign: 'launch' },
-      ],
-    ],
+    events: [[expect.any(Number), { event: '$pageview', path: '/', utm_source: 'reddit', utm_campaign: 'launch' }]],
   })
 })
 

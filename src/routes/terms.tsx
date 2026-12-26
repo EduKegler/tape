@@ -1,7 +1,8 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { termsHead } from '#/seo'
 import { NETWORK, SITE_URL } from '#/site'
 import { TRADE_CONFIG } from '#/trade/config'
+import { BackToTrading } from '#/ui/BackToTrading'
 import { Brand } from '#/ui/Header'
 import { StatusBar } from '#/ui/StatusBar'
 import { TextLink } from '#/ui/primitives/TextLink'
@@ -26,9 +27,7 @@ function TermsRoute() {
       <header className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-surface px-4 py-2">
         <Brand />
         <h1 className="text-base text-level1">Terms</h1>
-        <Link to="/" className="text-level3 hover:text-level1">
-          Back to trading
-        </Link>
+        <BackToTrading />
         <div className="ml-auto">
           <WalletButton />
         </div>

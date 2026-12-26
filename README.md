@@ -4,7 +4,7 @@ One live order book at a time, from Binance, Hyperliquid, dYdX or Orderly, with 
 
 ![Tape showing the BTC book on Hyperliquid](docs/screenshot.png)
 
-Try it at [tape.kegler.dev](https://tape.kegler.dev), which trades on Hyperliquid mainnet with real funds and only reads the other venues, or at [tape.testnet.kegler.dev](https://tape.testnet.kegler.dev), which trades on the testnets.
+Try it at [tape.kegler.dev](https://tape.kegler.dev/hyperliquid/BTC), which trades on Hyperliquid mainnet with real funds and only reads the other venues, or at [tape.testnet.kegler.dev](https://tape.testnet.kegler.dev/hyperliquid/BTC), which trades on the testnets.
 
 Tape is for a perps trader who trades on more than one venue and wants the book, the best price across venues and their positions on one screen.
 

@@ -1,14 +1,59 @@
+import { TEST_SITE as SITE } from './builds'
 import { expect, openMarket, test } from './fixtures'
 
-test('robots.txt names the sitemap, which lists the pinned markets of each venue', async ({ request, baseURL }) => {
+test('robots.txt names the sitemap, which lists the home page and the pinned markets of each venue', async ({
+  request,
+  baseURL,
+}) => {
   const robots = await request.get('/robots.txt')
   expect(await robots.text()).toContain(`Sitemap: ${baseURL}/sitemap.xml`)
 
   const sitemap = await request.get('/sitemap.xml')
   expect(sitemap.headers()['content-type']).toContain('application/xml')
   const body = await sitemap.text()
-  expect(body).toContain(`<loc>${baseURL}/hyperliquid/BTC</loc>`)
-  expect(body).toContain(`<loc>${baseURL}/orderly/SOL</loc>`)
+  const listed = Array.from(body.matchAll(/<loc>(.*?)<\/loc>/g), ([, address]) => address)
+  expect(listed).toHaveLength(13)
+  expect(listed[0]).toBe(`${baseURL}/`)
+  expect(listed).toContain(`${baseURL}/hyperliquid/BTC`)
+  expect(listed).toContain(`${baseURL}/orderly/SOL`)
+  expect(body).not.toContain('landing')
+})
+
+test('the home page can be indexed, points at itself and has a picture to share', async ({ page, request }) => {
+  const answer = await request.get('/', { maxRedirects: 0 })
+  expect(answer.status()).toBe(200)
+  expect(answer.headers()).not.toHaveProperty('x-robots-tag')
+
+  const refused: string[] = []
+  page.on('console', (line) => line.text().includes('Content Security Policy') && refused.push(line.text()))
+  await page.goto('/')
+  const tag = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`)
+  await expect(tag('robots')).toHaveCount(0)
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${SITE}/`)
+  await expect(tag('og:url')).toHaveAttribute('content', `${SITE}/`)
+  await expect(tag('og:image')).toHaveAttribute('content', `${SITE}/share.jpg`)
+  await expect(tag('og:image:width')).toHaveAttribute('content', '1200')
+  await expect(tag('og:image:height')).toHaveAttribute('content', '630')
+  await expect(tag('og:image:alt')).toHaveAttribute('content', 'Four rings of order book bars, one per venue')
+  await expect(tag('twitter:card')).toHaveAttribute('content', 'summary_large_image')
+  const data = await page.locator('script[type="application/ld+json"]').allTextContents()
+  expect(data.map((text) => JSON.parse(text) as unknown)).toEqual([
+    { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Tape', url: `${SITE}/` },
+  ])
+  expect(refused).toEqual([])
+
+  const picture = await request.get('/share.jpg')
+  expect(picture.headers()['content-type']).toBe('image/jpeg')
+  expect((await picture.body()).length).toBeLessThan(300_000)
+})
+
+test('only the home page has a sharing picture and structured data', async ({ request }) => {
+  for (const path of ['/hyperliquid/BTC', '/terms']) {
+    const body = await (await request.get(path)).text()
+    expect(body).toContain('content="summary"')
+    expect(body).not.toContain('og:image')
+    expect(body).not.toContain('ld+json')
+  }
 })
 
 test('a market page names its market in an H1 and describes it, with nothing asking engines to skip it', async ({
@@ -37,7 +82,7 @@ test('each sitemap URL answers itself, and the default interval redirects to it'
   expect(`${target.pathname}${target.search}`).toBe('/hyperliquid/BTC')
 })
 
-test('a trailing slash redirects for good and keeps the query, while the root still redirects for now', async ({
+test('a trailing slash redirects for good and keeps the query, the old address of the home page too, while history still redirects for now', async ({
   request,
   baseURL,
 }) => {
@@ -54,7 +99,10 @@ test('a trailing slash redirects for good and keeps the query, while the root st
   expect(await answer('/terms/')).toEqual([308, '/terms'])
   expect(await answer('/history/?venue=dydx')).toEqual([308, '/history?venue=dydx'])
 
-  expect(await answer('/')).toEqual([307, '/hyperliquid/BTC'])
+  expect(await answer('/landing')).toEqual([308, '/'])
+  expect(await answer('/landing?fps')).toEqual([308, '/?fps'])
+  expect(await answer('/landing/?utm_source=a%20b')).toEqual([308, '/?utm_source=a%20b'])
+
   expect(await answer('/history')).toEqual([307, '/history?venue=all&kind=all&totals=venue'])
 })
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, expectAccessible, send, test } from './fixtures'
+import { expect, expectAccessible, openMarket, send, test } from './fixtures'
 import { RECORDED_AT } from './replay/clock'
 
 const GAP = /^(?:\$[\d,]+|Under \$1) apart$/
@@ -10,7 +10,7 @@ const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter(
 /** The replay plays each book once. With the clock held no price grows old, and the venues that send whole books send them again, as they do every second. */
 async function openLanding(page: Page) {
   await page.clock.setFixedTime(RECORDED_AT)
-  await page.goto('/landing')
+  await page.goto('/')
   // A phone keeps this list out of sight, so it is not found by its role there.
   await expect(page.locator('[data-part="lights"]').getByText('Live', { exact: true })).toHaveCount(4)
   await send(page, { again: 'hyperliquid' }, { again: 'orderly' })
@@ -56,14 +56,23 @@ const afterFrames = (page: Page, count: number) =>
 
 const scrolled = (page: Page) => page.evaluate(() => scrollY)
 
-test('the page asks engines to skip it, and nothing on the site points engines at it', async ({ page, request }) => {
-  await page.goto('/landing')
-  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
-  expect(await (await request.get('/sitemap.xml')).text()).not.toContain('landing')
-  // A blocked page could not show its noindex.
-  expect(await (await request.get('/robots.txt')).text()).not.toContain('Disallow')
-  await page.goto('/hyperliquid/BTC')
-  await expect(page.locator('a[href*="landing"]')).toHaveCount(0)
+test('the logo of a market opens the page without a reload, and its button goes back to the order book', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(RECORDED_AT)
+  await openMarket(page, '/binance/BTC')
+  const asked: string[] = []
+  page.on('request', (request) => request.isNavigationRequest() && asked.push(request.url()))
+  await page.getByRole('link', { name: 'Tape' }).click()
+  await expect(page).toHaveURL(/:\d+\/$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Same coin. Four prices.')
+  await expect(page).toHaveTitle('Compare BTC on four venues, live · Tape')
+  await expect(page.locator('[data-stage="live"]')).toBeAttached()
+  await expect(prices(page).getByText('Live', { exact: true })).toHaveCount(4)
+  await page.getByRole('link', { name: 'Open the order book' }).first().click()
+  await expect(page).toHaveURL(/\/hyperliquid\/BTC$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'BTC order book on Hyperliquid' })).toBeAttached()
+  expect(asked).toEqual([])
 })
 
 test('it reads the four venues live and says how far apart they are', async ({ page }) => {
@@ -119,7 +128,7 @@ const readsAs = async (page: Page, words: string) =>
 const FEE = 'Tape charges a 1 bp (0.01%) builder fee on the value of each Hyperliquid fill.'
 
 test('the page says what kind of venue each one is, and what a fill costs', async ({ page }) => {
-  await page.goto('/landing')
+  await page.goto('/')
   expect(await readsAs(page, 'The gap is the highest')).toContain(
     'The gap is the highest mid price minus the lowest. '
       + "A mid price is halfway between a venue's best bid and best ask. "
@@ -328,7 +337,7 @@ test.describe('on the narrowest phone', () => {
 
   test('recorded prices stay inside the margins', async ({ page }) => {
     await page.route(/worker/, (route) => route.abort())
-    await page.goto('/landing')
+    await page.goto('/')
     await expect(page.locator('[data-pinned]')).toBeAttached()
     await expect(seen(page, /^Recorded Dec 26, 2026/)).toBeVisible()
     for (const screens of [0, 0.76, 1.95, 3.15]) {
@@ -352,7 +361,7 @@ test.describe('on a phone', () => {
       await drawing
       await route.continue()
     })
-    await page.goto('/landing', { waitUntil: 'domcontentloaded' })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
     await page.evaluate(() => document.fonts.ready)
     const places = () =>
       page
@@ -400,7 +409,7 @@ test.describe('on a phone', () => {
   })
 
   test('the shorter text still says which venue is spot, and what a fill costs', async ({ page }) => {
-    await page.goto('/landing')
+    await page.goto('/')
     expect(await readsAs(page, 'The gap is the highest')).toContain(
       'The gap is the highest mid price minus the lowest. '
         + 'Binance is spot, priced in USDT. The other three are perps. A gap between them is normal. '
@@ -443,7 +452,7 @@ test('a readout shows how the page runs, only when the address asks for it', asy
   await openRings(page)
   await expect(page.getByText(/fps, lowest/)).toHaveCount(0)
   expect(asked.filter((url) => url.includes('Readout'))).toEqual([])
-  await page.goto('/landing?fps')
+  await page.goto('/?fps')
   await expect(page.getByText(/^\d+ fps, lowest/)).toBeVisible()
   await expect(page.getByText(/quality \d of \d/)).toBeVisible()
   await expect(page.getByText(/error: none/)).toBeVisible()
@@ -499,7 +508,7 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false })
 
   test('the page still has its text, links, picture and recorded prices', async ({ page }) => {
-    await page.goto('/landing')
+    await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Same coin. Four prices.')
     await expect(page.getByText('Live prices need JavaScript.')).toBeVisible()
     await expect(seen(page, 'Recorded Dec 26, 2026, 16:47 UTC')).toBeVisible()

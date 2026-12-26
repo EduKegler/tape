@@ -8,9 +8,10 @@ export const SITE_DESCRIPTION =
 
 const marketPath = (venue: VenueId, base: Base): string => `/${venue}/${base}`
 
-export const SITEMAP_PATHS: readonly string[] = VENUE_IDS.flatMap((venue) =>
-  PINNED_BASES.map((base) => marketPath(venue, base)),
-)
+export const SITEMAP_PATHS: readonly string[] = [
+  '/',
+  ...VENUE_IDS.flatMap((venue) => PINNED_BASES.map((base) => marketPath(venue, base))),
+]
 
 type MarketPage = {
   readonly venue: VenueId
@@ -69,16 +70,34 @@ export function termsHead(network: Network, site: string | undefined) {
   })
 }
 
-/** Hidden while it is under review, so it asks engines to skip it on mainnet too. */
-export function landingHead(network: Network, site: string | undefined, tradesOn: string) {
+/** The home page is the one page with a sharing picture and with structured data. Both need the site's full address. */
+export function homeHead(network: Network, site: string | undefined, tradesOn: string) {
   const { meta, links } = pageHead({
     title: titled('Compare BTC on four venues, live', network),
     description: `Compare BTC, ETH and SOL on Binance, Hyperliquid, dYdX and Orderly, live. Open one order book at a time. Trade on ${tradesOn} with orders signed in your browser.`,
-    path: '/landing',
+    path: '/',
     network,
     site,
   })
-  return { meta: [...meta.filter((tag) => tag.name !== 'robots'), { name: 'robots', content: 'noindex' }], links }
+  if (!site) return { meta, links }
+  const webSite = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'Tape',
+    url: new URL('/', site).href,
+  }
+  return {
+    meta: [
+      ...meta.filter((tag) => tag.name !== 'twitter:card'),
+      { property: 'og:image', content: new URL('/share.jpg', site).href },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { property: 'og:image:alt', content: 'Four rings of order book bars, one per venue' },
+      { name: 'twitter:card', content: 'summary_large_image' },
+    ],
+    links,
+    scripts: [{ type: 'application/ld+json', children: JSON.stringify(webSite) }],
+  }
 }
 
 export function historyHead(network: Network) {
