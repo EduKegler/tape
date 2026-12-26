@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { BTC, useReading } from './market'
-import { HANDSET, PHONE, useScreen } from './screen'
+import { HANDSET, useScreen } from './screen'
 import styles from './landing.module.css'
 import phonePicture from './terminal.phone.webp'
 import picture from './terminal.webp'
@@ -30,16 +30,23 @@ export function Terminal() {
   return (
     <figure>
       <div ref={box} className={styles.screen}>
-        <picture>
-          <source media={PHONE} srcSet={phonePicture} />
-          <img
-            src={picture}
-            alt="Tape's trading screen for BTC on Hyperliquid, with the chart, depth, one order book, trades, and a table of the best bid and ask on the four venues."
-            width={2000}
-            height={1250}
-            loading="lazy"
-          />
-        </picture>
+        <img
+          className={styles.wide}
+          src={picture}
+          alt="Tape's trading screen for BTC on Hyperliquid, with the chart, depth, one order book, trades, and a table of the best bid and ask on the four venues."
+          width={2000}
+          height={1250}
+          loading="lazy"
+        />
+        {/* Only one of the two has a box, and the other is never fetched. */}
+        <img
+          className={styles.narrow}
+          src={phonePicture}
+          alt="Tape's order book for BTC on Hyperliquid."
+          width={786}
+          height={1120}
+          loading="lazy"
+        />
         {near && (
           <div inert>
             <Suspense>

@@ -273,6 +273,43 @@ for (const [width, height] of [
     })
   })
 
+test.describe('on the narrowest phone', () => {
+  test.use({ viewport: { width: 375, height: 667 }, screen: { width: 375, height: 667 } })
+
+  test('text stays inside the margins while venues are missing', async ({ page }) => {
+    await openRings(page)
+    const outside = async () => (await onScreen(page)).filter(({ fits }) => !fits)
+    for (const [dropped, words] of [
+      ['orderly', '3 of 4 venues live.'],
+      ['hyperliquid', '2 of 4 venues live.'],
+      ['binance', 'No gap available'],
+    ] as const) {
+      await send(page, { drop: dropped })
+      await expect(seen(page, words)).toBeVisible()
+      expect(await outside(), `the first screen without ${dropped}`).toEqual([])
+      for (const screens of [0.76, 1.95, 3.15]) {
+        await goToScreen(page, screens)
+        expect(await outside(), `${screens} screens down without ${dropped}`).toEqual([])
+      }
+      await goToScreen(page, 0)
+    }
+  })
+
+  test('recorded prices stay inside the margins', async ({ page }) => {
+    await page.route(/worker/, (route) => route.abort())
+    await page.goto('/landing')
+    await expect(page.locator('[data-pinned]')).toBeAttached()
+    await expect(seen(page, /^Recorded Dec 26, 2026/)).toBeVisible()
+    for (const screens of [0, 0.76, 1.95, 3.15]) {
+      await goToScreen(page, screens)
+      expect(
+        (await onScreen(page)).filter(({ fits }) => !fits),
+        `${screens} screens down`,
+      ).toEqual([])
+    }
+  })
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 659 }, screen: { width: 393, height: 852 } })
 
@@ -335,10 +372,14 @@ test.describe('on a phone', () => {
     const asked: string[] = []
     page.on('request', (request) => asked.push(new URL(request.url()).pathname))
     await openRings(page)
-    const picture = page.getByRole('img', { name: /^Tape's trading screen/ })
+    const picture = page.getByRole('img', { name: /^Tape's order book/ })
     await picture.scrollIntoViewIfNeeded()
     await expect(page.getByText('The real screen, captured Dec 26, 2026.')).toBeVisible()
     await expect.poll(() => asked.some((path) => path.includes('terminal.phone'))).toBe(true)
+    expect(
+      asked.filter((path) => path.includes('/terminal-')),
+      'the wide picture',
+    ).toEqual([])
     await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }))
     await afterFrames(page, 10)
     expect(asked.filter((path) => /TerminalPanels|sound|Readout/.test(path))).toEqual([])

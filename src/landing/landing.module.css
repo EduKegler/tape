@@ -473,6 +473,10 @@ button.light[aria-pressed='true'] {
   height: 100%;
 }
 
+.screen .narrow {
+  display: none;
+}
+
 .page .cover:focus-visible {
   outline-offset: -4px;
   border-radius: 10px;
@@ -1383,9 +1387,32 @@ button.light[aria-pressed='true'] {
     display: none;
   }
 
+  .screen .wide {
+    display: none;
+  }
+
+  .screen .narrow {
+    display: block;
+  }
+
+  .gapNow .long {
+    display: none;
+  }
+
+  .gapNow .short {
+    display: inline;
+  }
+
   .header[data-place='past']::before {
     inset: 0;
     background: #000;
+  }
+
+  /* With reduced motion the text scrolls under the header from the start. */
+  .page:not(:has([data-pinned])) .header[data-place='rings']::before {
+    inset: 0;
+    background: #000;
+    opacity: 1;
   }
 
   .tools .button {

@@ -91,12 +91,17 @@ export function pictureWords(reading: Reading, recordedAt: number, now: number):
   }
 }
 
+/** `short` is for a phone's first screen. The gap section further down names who is missing. */
+interface GapState extends Words {
+  readonly short: string
+}
+
 interface GapWords {
   readonly apart: string
   /** What the big figure measures, empty when there is no figure. */
   readonly measure: string
   readonly from: string
-  readonly state: Words
+  readonly state: GapState
 }
 
 export function gapWords({ source, gap, live }: Reading, recordedAt: number): GapWords {
@@ -111,7 +116,7 @@ export function gapWords({ source, gap, live }: Reading, recordedAt: number): Ga
         : second
           ? 'Waiting for prices read at the same time.'
           : `Only ${nameOf(first)} is live.`,
-      state: { text: '', tone: 'warn' },
+      state: { text: '', short: '', tone: 'warn' },
     }
   }
   const missing = recorded ? [] : VENUE_IDS.filter((venue) => !live.includes(venue))
@@ -124,12 +129,13 @@ export function gapWords({ source, gap, live }: Reading, recordedAt: number): Ga
       ? `${count} ${recorded ? '' : 'live '}venues.`
       : `${nameOf(gap.highest)} highest, ${nameOf(gap.lowest)} lowest.`,
     state: recorded
-      ? { text: `Recorded ${utcMinute(recordedAt)}`, tone: 'warn' }
+      ? { text: `Recorded ${utcMinute(recordedAt)}`, short: `Recorded ${utcMinute(recordedAt)}`, tone: 'warn' }
       : missing.length > 0
         ? {
             text: `${live.length} of ${VENUE_IDS.length} venues live. Missing ${listed(missing.map(nameOf))}.`,
+            short: `${live.length} of ${VENUE_IDS.length} venues live.`,
             tone: 'warn',
           }
-        : { text: 'Live now', tone: 'live' },
+        : { text: 'Live now', short: 'Live now', tone: 'live' },
   }
 }

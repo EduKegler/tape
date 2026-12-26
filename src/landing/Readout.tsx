@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Stage } from './machine/stage'
+import type { Facts, Stage } from './machine/stage'
 import styles from './landing.module.css'
 
 const EVERY_MS = 500
@@ -10,12 +10,13 @@ interface Rates {
   readonly now: number
   readonly lowest: number | null
   readonly draws: number
+  readonly facts: Facts | null
   /** Why the drawing did not start. It may have happened before this was loaded. */
   readonly failure: string | undefined
 }
 
 function useRates(stage: Stage | null): Rates {
-  const [rates, setRates] = useState<Rates>({ now: 0, lowest: null, draws: 0, failure: undefined })
+  const [rates, setRates] = useState<Rates>({ now: 0, lowest: null, draws: 0, facts: null, failure: undefined })
   useEffect(() => {
     const born = performance.now()
     let since = born
@@ -31,10 +32,11 @@ function useRates(stage: Stage | null): Rates {
       frames++
       const spent = time - since
       if (spent < EVERY_MS) return
-      const draws = stage?.facts().draws ?? 0
+      const facts = stage?.facts() ?? null
+      const draws = facts?.draws ?? 0
       const now = Math.round((frames * 1000) / spent)
       const { still: failure } = document.querySelector<HTMLElement>('[data-still]')?.dataset ?? {}
-      const next = { now, draws: Math.round(((draws - drawn) * 1000) / spent), failure }
+      const next = { now, draws: Math.round(((draws - drawn) * 1000) / spent), facts, failure }
       const counts = time - born > SETTLE_MS
       setRates(({ lowest }) => ({ ...next, lowest: counts ? Math.min(lowest ?? now, now) : lowest }))
       drawn = draws
@@ -68,9 +70,8 @@ function useLastError(): string | null {
 
 /** One screenshot of this says how the page runs on a phone that is not here. */
 export default function Readout({ stage }: { readonly stage: Stage | null }) {
-  const { now, lowest, draws, failure } = useRates(stage)
+  const { now, lowest, draws, facts, failure } = useRates(stage)
   const error = useLastError()
-  const facts = stage?.facts()
   return (
     <pre className={styles.readout} aria-hidden>
       {[

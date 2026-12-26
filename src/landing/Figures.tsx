@@ -40,7 +40,10 @@ export function GapNow() {
       <strong className="num">{apart}</strong>
       <span>{measure}</span>
       <span data-extra={measure !== '' || undefined}>{from}</span>
-      <State words={state} />
+      <span data-tone={state.tone}>
+        <span className={styles.long}>{state.text}</span>
+        <span className={styles.short}>{state.short}</span>
+      </span>
     </div>
   )
 }
