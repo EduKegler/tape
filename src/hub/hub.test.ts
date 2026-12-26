@@ -302,6 +302,31 @@ describe('hub', () => {
     hub.dispose()
   })
 
+  it('dates a depth frame by when its book was read, which a later trade does not change', async () => {
+    const { hub, sockets } = setup()
+    const topics: Topic[] = [
+      { kind: 'depth', market: btc('binance') },
+      { kind: 'trades', market: btc('binance') },
+    ]
+    openTab(hub, 'a').want(topics)
+    await vi.advanceTimersByTimeAsync(50)
+    replay(sockets)
+    await vi.advanceTimersByTimeAsync(1_500)
+    const bookDoneBy = Date.now()
+    await vi.advanceTimersByTimeAsync(5_000)
+    const tradeAt = Date.now()
+    sockets.find((socket) => socket.url.includes('binance'))!.onmessage!(syntheticBinanceTrade(6799999001))
+    const late = openTab(hub, 'b')
+    late.want(topics)
+    await vi.advanceTimersByTimeAsync(200)
+
+    const depth = late.frames.get(`depth|${btc('binance')}`) as DepthFrame
+    expect(depth.liveAt).toBeGreaterThanOrEqual(tradeAt)
+    expect(depth.readAt).toBeGreaterThan(0)
+    expect(depth.readAt).toBeLessThanOrEqual(bookDoneBy)
+    hub.dispose()
+  })
+
   it('unsubscribes a stream only after its last tab dies and the linger passes', async () => {
     const { hub, sockets, gone } = setup()
     const first = openTab(hub, 'a')

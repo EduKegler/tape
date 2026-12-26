@@ -91,6 +91,7 @@ export interface DepthSide {
 
 export interface DepthFrame extends FrameBase {
   readonly kind: 'depth'
+  readonly readAt: number | null
   readonly bids: DepthSide
   readonly asks: DepthSide
   readonly mid: number

@@ -37,6 +37,7 @@ export interface MarketView {
   readonly candles: ReadonlyMap<Interval, readonly Candle[]>
   readonly status: FrameStatus
   readonly liveAt: number | null
+  readonly bookReadAt: number | null
 }
 
 const DEPTH_LEVELS = 400
@@ -134,6 +135,7 @@ export function projectDepth(key: TopicKey, market: MarketView, version: number)
     version,
     status: market.status,
     liveAt: market.liveAt,
+    readAt: market.bookReadAt,
     bids: book ? depthSide(book.bids, scale.px, scale.qty) : NO_DEPTH,
     asks: book ? depthSide(book.asks, scale.px, scale.qty) : NO_DEPTH,
     mid: bid !== null && ask !== null ? (toDisplayFloat(bid, scale.px) + toDisplayFloat(ask, scale.px)) / 2 : 0,
