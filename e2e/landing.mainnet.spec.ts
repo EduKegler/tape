@@ -11,7 +11,8 @@ const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter(
 async function openLanding(page: Page) {
   await page.clock.setFixedTime(RECORDED_AT)
   await page.goto('/landing')
-  await expect(prices(page).getByText('Live', { exact: true })).toHaveCount(4)
+  // A phone keeps this list out of sight, so it is not found by its role there.
+  await expect(page.locator('[data-part="lights"]').getByText('Live', { exact: true })).toHaveCount(4)
   await send(page, { again: 'hyperliquid' }, { again: 'orderly' })
   await expect(seen(page, 'Live now')).toBeVisible()
 }
@@ -111,6 +112,25 @@ test('the terminal shows live panels that only lead to the order book', async ({
   await expect(page.getByRole('heading', { level: 1, name: 'BTC order book on Hyperliquid' })).toBeAttached()
 })
 
+/** The words a reader sees in the paragraph that has this text, without the parts one screen hides. */
+const readsAs = async (page: Page, words: string) =>
+  (await page.locator('main p', { hasText: words }).last().innerText()).replace(/\s+/g, ' ')
+
+const FEE = 'Tape charges a 1 bp (0.01%) builder fee on the value of each Hyperliquid fill.'
+
+test('the page says what kind of venue each one is, and what a fill costs', async ({ page }) => {
+  await page.goto('/landing')
+  expect(await readsAs(page, 'The gap is the highest')).toContain(
+    'The gap is the highest mid price minus the lowest. '
+      + "A mid price is halfway between a venue's best bid and best ask. "
+      + 'Binance is spot, priced in USDT. The other three are perps. A gap between them is normal. '
+      + "Actual fills depend on bids, asks and available size. It isn't free money.",
+  )
+  expect(await readsAs(page, 'On Hyperliquid you can trade')).toContain(`never sees your wallet's key. ${FEE}`)
+  await page.getByRole('link', { name: 'builder fee' }).click()
+  await expect(page).toHaveURL(/\/terms$/)
+})
+
 test('a venue stays lit until it is let go', async ({ page }) => {
   await openRings(page)
   const venue = page.getByRole('button', { name: /^Hyperliquid/ })
@@ -204,15 +224,245 @@ test('sound is off until it is asked for, and saving a picture is not offered', 
   await expect(page.getByRole('button', { name: 'Save this frame' })).toHaveCount(0)
 })
 
-test.describe('on a phone with the browser bars showing', () => {
-  test.use({ viewport: { width: 393, height: 659 } })
-
-  test('every screen of the scroll still fits, so the rings stay in place', async ({ page }) => {
-    await openRings(page)
-    await expect(page.locator('[data-pinned]')).toBeAttached()
-    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 })
-    await expect(page.getByRole('link', { name: 'Open the order book' }).first()).toBeInViewport({ ratio: 1 })
+/** Every piece of text or control a reader can see on the screen now, and whether it stays inside the margins. */
+const onScreen = (page: Page) =>
+  page.evaluate(() => {
+    const isFaded = (element: Element | null): boolean =>
+      element !== null && (Number(getComputedStyle(element).opacity) < 0.05 || isFaded(element.parentElement))
+    const words = new Map<Element, string>()
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const { parentElement: parent, textContent } = walker.currentNode
+      if (parent && textContent?.trim()) words.set(parent, textContent.trim())
+    }
+    const logo = document.querySelector('header svg')
+    if (logo) words.set(logo, 'logo')
+    return [...words].flatMap(([element, text]) => {
+      const { left, right, top, bottom, width } = element.getBoundingClientRect()
+      const isSeen = width > 1 && bottom > 0 && top < innerHeight && element.checkVisibility() && !isFaded(element)
+      return isSeen ? [{ text, fits: left >= 8 && right <= innerWidth - 8 && top >= 0 && bottom <= innerHeight }] : []
+    })
   })
+
+const goToScreen = async (page: Page, screens: number) => {
+  await page.evaluate((count) => scrollTo({ top: innerHeight * count, behavior: 'instant' }), screens)
+  await afterFrames(page, 3)
+}
+
+for (const [width, height] of [
+  [375, 553],
+  [375, 667],
+  [393, 659],
+  [393, 852],
+  [430, 932],
+] as const)
+  test.describe(`on a phone of ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height }, screen: { width, height } })
+
+    test('the first screen has the logo, the rings, the headline, the gap and the button', async ({ page }) => {
+      await openRings(page)
+      await expect(page.locator('[data-pinned]')).toBeAttached()
+      await afterFrames(page, 3)
+      const found = await onScreen(page)
+      expect(found.map(({ text }) => text)).toEqual([
+        'Same coin.',
+        'Four prices.',
+        expect.stringMatching(GAP),
+        'BTC mid prices',
+        'Live now',
+        'Open the order book',
+        'logo',
+      ])
+      expect(found.filter(({ fits }) => !fits)).toEqual([])
+    })
+
+    test('no text runs past the margins on the way down', async ({ page }) => {
+      await openRings(page)
+      for (const [screens, words] of [
+        [0.76, 'Each bar is money waiting at a price.'],
+        [1.95, 'One ring, one venue.'],
+        [3.15, 'Now line them up.'],
+      ] as const) {
+        await goToScreen(page, screens)
+        const found = await onScreen(page)
+        expect(found.map(({ text }) => text)).toContain(words)
+        expect(found.filter(({ fits }) => !fits)).toEqual([])
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    })
+  })
+
+test.describe('on the narrowest phone', () => {
+  test.use({ viewport: { width: 375, height: 667 }, screen: { width: 375, height: 667 } })
+
+  test('text stays inside the margins while venues are missing', async ({ page }) => {
+    await openRings(page)
+    const outside = async () => (await onScreen(page)).filter(({ fits }) => !fits)
+    for (const [dropped, words] of [
+      ['orderly', '3 of 4 venues live.'],
+      ['hyperliquid', '2 of 4 venues live.'],
+      ['binance', 'No gap available'],
+    ] as const) {
+      await send(page, { drop: dropped })
+      await expect(seen(page, words)).toBeVisible()
+      expect(await outside(), `the first screen without ${dropped}`).toEqual([])
+      for (const screens of [0.76, 1.95, 3.15]) {
+        await goToScreen(page, screens)
+        expect(await outside(), `${screens} screens down without ${dropped}`).toEqual([])
+      }
+      await goToScreen(page, 0)
+    }
+  })
+
+  test('two prices over 100,000 fit side by side', async ({ page }) => {
+    await openRings(page)
+    await goToScreen(page, 3.15)
+    const [bid, ask] = await page.locator('dd .num:visible').evaluateAll((shown) => {
+      for (const price of shown) price.textContent = '108,888.88'
+      return shown.map((price) => price.getBoundingClientRect().toJSON() as { left: number; right: number })
+    })
+    expect(bid!.left).toBeGreaterThanOrEqual(20)
+    expect(ask!.left - bid!.right).toBeGreaterThanOrEqual(10)
+    expect(ask!.right).toBeLessThanOrEqual(355.5)
+  })
+
+  test('recorded prices stay inside the margins', async ({ page }) => {
+    await page.route(/worker/, (route) => route.abort())
+    await page.goto('/landing')
+    await expect(page.locator('[data-pinned]')).toBeAttached()
+    await expect(seen(page, /^Recorded Dec 26, 2026/)).toBeVisible()
+    for (const screens of [0, 0.76, 1.95, 3.15]) {
+      await goToScreen(page, screens)
+      expect(
+        (await onScreen(page)).filter(({ fits }) => !fits),
+        `${screens} screens down`,
+      ).toEqual([])
+    }
+  })
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 393, height: 659 }, screen: { width: 393, height: 852 } })
+
+  test('nothing moves when prices go live or the drawing arrives', async ({ page }) => {
+    await page.clock.setFixedTime(RECORDED_AT)
+    let letDraw = () => {}
+    const drawing = new Promise<void>((resolve) => (letDraw = resolve))
+    await page.route(/\/stage[^/]*\.js/, async (route) => {
+      await drawing
+      await route.continue()
+    })
+    await page.goto('/landing', { waitUntil: 'domcontentloaded' })
+    await page.evaluate(() => document.fonts.ready)
+    const places = () =>
+      page
+        .locator('h1, [data-part="first"] strong, [data-part="first"] a:visible')
+        .evaluateAll((found) =>
+          found.map((element) => element.getBoundingClientRect()).map(({ x, y, height }) => [x, y, height]),
+        )
+    await expect(page.getByRole('link', { name: 'Open the order book' }).first()).toBeVisible()
+    const before = await places()
+    expect(before).toHaveLength(3)
+    await expect(seen(page, 'Live now').or(seen(page, /venues live/))).toBeVisible()
+    expect(await places(), 'after prices went live').toEqual(before)
+    letDraw()
+    await expect(page.locator('[data-pinned]')).toBeAttached()
+    await afterFrames(page, 3)
+    expect(await places(), 'after the drawing arrived').toEqual(before)
+  })
+
+  test('the drawing and the scroll stay as they are while the browser bars slide', async ({ page }) => {
+    await openRings(page)
+    await goToScreen(page, 1.95)
+    const facts = () =>
+      page.locator('canvas[data-part="stage"]').evaluate((canvas: HTMLCanvasElement) => [canvas.width, scrollY])
+    const before = await facts()
+    // A test browser has no bars. This is the event they send while they slide.
+    await page.evaluate(() => {
+      for (let index = 0; index < 5; index++) dispatchEvent(new Event('resize'))
+    })
+    await afterFrames(page, 3)
+    expect(await facts()).toEqual(before)
+  })
+
+  test('each venue says what can be done there, with links a finger can hit', async ({ page }) => {
+    await openRings(page)
+    await goToScreen(page, 1.95)
+    await expect(seen(page, 'You can trade here.')).toBeVisible()
+    await expect(page.getByText('Read only in Tape.').filter({ visible: true })).toHaveCount(3)
+    await expect(page.getByText(/price levels a side/).filter({ visible: true })).toHaveCount(0)
+    const links = page.getByRole('navigation', { name: /markets$/ }).getByRole('link')
+    await expect(links).toHaveCount(12)
+    const sizes = await links.evaluateAll((found) => found.map((link) => link.getBoundingClientRect()))
+    for (const { width, height } of sizes) expect(Math.min(width, height)).toBeGreaterThanOrEqual(44)
+    await links.nth(3).click()
+    await expect(page).toHaveURL(/\/hyperliquid\/BTC$/)
+  })
+
+  test('the shorter text still says which venue is spot, and what a fill costs', async ({ page }) => {
+    await page.goto('/landing')
+    expect(await readsAs(page, 'The gap is the highest')).toContain(
+      'The gap is the highest mid price minus the lowest. '
+        + 'Binance is spot, priced in USDT. The other three are perps. A gap between them is normal. '
+        + "It isn't free money.",
+    )
+    expect(await readsAs(page, 'On Hyperliquid you can trade')).toContain(`never sees your wallet's key. ${FEE}`)
+  })
+
+  test('the order book is a picture, and its panels and the sound are never loaded', async ({ page }) => {
+    const asked: string[] = []
+    page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+    await openRings(page)
+    const picture = page.getByRole('img', { name: /^Tape's order book/ })
+    await picture.scrollIntoViewIfNeeded()
+    await expect(page.getByText('The real screen, captured Dec 26, 2026.')).toBeVisible()
+    await expect.poll(() => asked.some((path) => path.includes('terminal.phone'))).toBe(true)
+    expect(
+      asked.filter((path) => path.includes('/terminal-')),
+      'the wide picture',
+    ).toEqual([])
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }))
+    await afterFrames(page, 10)
+    expect(asked.filter((path) => /TerminalPanels|sound|Readout/.test(path))).toEqual([])
+  })
+
+  test('turning the phone and turning it back keeps the reader where they were', async ({ page }) => {
+    await openRings(page)
+    await goToScreen(page, 1.95)
+    await page.setViewportSize({ width: 734, height: 343 })
+    await expect(page.getByRole('heading', { name: 'One ring, one venue.' })).toBeInViewport()
+    await page.setViewportSize({ width: 393, height: 659 })
+    await expect(page.locator('[data-pinned] [data-part="apart"]')).toHaveCSS('opacity', '1')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(393)
+  })
+})
+
+test('a readout shows how the page runs, only when the address asks for it', async ({ page }) => {
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(request.url()))
+  await openRings(page)
+  await expect(page.getByText(/fps, lowest/)).toHaveCount(0)
+  expect(asked.filter((url) => url.includes('Readout'))).toEqual([])
+  await page.goto('/landing?fps')
+  await expect(page.getByText(/^\d+ fps, lowest/)).toBeVisible()
+  await expect(page.getByText(/quality \d of \d/)).toBeVisible()
+  await expect(page.getByText(/error: none/)).toBeVisible()
+})
+
+test('the drawing comes back after the phone takes the graphics away', async ({ page }) => {
+  await openRings(page)
+  const canvas = page.locator('canvas[data-part="stage"]')
+  await canvas.evaluate(async (element: HTMLCanvasElement) => {
+    const loss = element.getContext('webgl2')?.getExtension('WEBGL_lose_context')
+    loss?.loseContext()
+    await new Promise((lost) => element.addEventListener('webglcontextlost', lost, { once: true }))
+    // The browser gives it back only after that event is over.
+    await new Promise((next) => setTimeout(next))
+    element.removeAttribute('data-tier')
+    loss?.restoreContext()
+  })
+  // The new drawing writes its quality step when it starts.
+  await expect(canvas).toHaveAttribute('data-tier')
 })
 
 test('without WebGL the still picture stays, with live prices beside it', async ({ page }) => {

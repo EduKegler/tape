@@ -8,7 +8,6 @@ function listen() {
   const clock = { currentTime: 0 }
   const audio = Object.assign(clock, {
     destination: {},
-    close: () => Promise.resolve(),
     createGain: () => ({
       gain: {
         setValueAtTime: (loud: number) => heard.push({ hz: 0, loud }),
@@ -36,7 +35,7 @@ describe('the sound of a trade', () => {
   it('is higher for a buy and louder with its size', () => {
     const { heard, clock, clicks } = listen()
     for (const next of [trade(1_000), trade(1_000, false), trade(900_000)]) {
-      clicks.play([next])
+      clicks([next])
       clock.currentTime += 1
     }
     const [buy, sell, large] = heard
@@ -46,7 +45,7 @@ describe('the sound of a trade', () => {
 
   it('leaves out small trades and those that come too close together', () => {
     const { heard, clicks } = listen()
-    clicks.play([trade(100), trade(5_000), trade(5_000)])
+    clicks([trade(100), trade(5_000), trade(5_000)])
     expect(heard).toHaveLength(1)
   })
 })

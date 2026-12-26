@@ -17,7 +17,7 @@ import {
 import type { Point, Pose } from './geometry'
 import { createAttributes, createProgram, createSighting, rendererOf } from './gl'
 import type { Program } from './gl'
-import { TIERS } from './pace'
+import type { Tier } from './pace'
 import { random } from './random'
 import { BAND_VERTEX, BAR_VERTEX, SOLID_FRAGMENT, SPARK_FRAGMENT, SPARK_VERTEX, TRADE_VERTEX } from './shaders'
 
@@ -147,9 +147,12 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
   let width = 1
   let height = 1
   let ratio = 1
-  let tier = TIERS[0]!
+  let tier: Tier = { ratio: 1, step: 1, wait: 0 }
   let lastDraw = -Infinity
+  let draws = 0
   let flatHeight = 1.9
+  let tallest = Infinity
+  let barScale = 1
   let clock = startedAt
 
   const unit = () => (2 * DISTANCE * Math.tan(FOV / 2)) / height
@@ -159,8 +162,11 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     ratio = Math.min(devicePixelRatio || 1, tier.ratio)
     width = canvas.clientWidth || 1
     height = canvas.clientHeight || 1
-    canvas.width = Math.round(width * ratio)
-    canvas.height = Math.round(height * ratio)
+    const across = Math.round(width * ratio)
+    const down = Math.round(height * ratio)
+    // Setting the size clears the canvas even when it is the same, and a phone asks each time its bars slide.
+    if (canvas.width !== across) canvas.width = across
+    if (canvas.height !== down) canvas.height = down
     const scale = 1 / Math.tan(FOV / 2)
     projection.fill(0)
     projection[0] = (scale * height) / width
@@ -194,7 +200,7 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     const ring = rings[index]!
     const shown = ring.shown[wrap(column)] ?? 0
     const along = (column + 0.5 - ring.centre) * STEP_S
-    const tip = project(index, along, tipOf(shown) * standOf(index))
+    const tip = project(index, along, tipOf(shown) * barScale * standOf(index))
     return { ...tip, index, column, price: column + ring.base, height: shown, inside: Math.abs(along) < 2.9 }
   }
 
@@ -281,6 +287,7 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     gl.uniform4fv(program.at('uRing'), looks)
     gl.uniform1f(program.at('uFlow'), clamp((clock - flowStart) / SLICE_MS))
     gl.uniform1f(program.at('uTall'), flatHeight)
+    gl.uniform2f(program.at('uBar'), Math.min(tallest, 1000), barScale)
   }
 
   /** With `naming`, each bar gets a colour that says which one it is. */
@@ -369,20 +376,25 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     return seen
   }
 
-  resize()
   return {
     renderer: rendererOf(gl),
     resize,
+    draws: () => draws,
     update,
     project,
     barAt,
     seenBars,
-    setTier(next: number) {
-      tier = TIERS[next] ?? tier
+    setTier(next: Tier) {
+      tier = next
       resize()
     },
     setFlatHeight(value: number) {
       flatHeight = value
+    },
+    /** Limits how tall bars stand, for a screen with text right above a ring. */
+    setBars(limit: number, scale: number) {
+      tallest = limit
+      barScale = scale
     },
     centreOf: (index: number) => rings[index]!.centre + rings[index]!.base,
     alongPrice: (index: number, price: number) => (price - rings[index]!.base - rings[index]!.centre) * STEP_S,
@@ -444,6 +456,7 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     draw(now: number) {
       if (now - lastDraw < tier.wait) return
       lastDraw = now
+      draws++
       clock = now
       gl.viewport(0, 0, canvas.width, canvas.height)
       drawBooks(false)

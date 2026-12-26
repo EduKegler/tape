@@ -9,13 +9,15 @@ import { createChooser } from './callout'
 import type { Clearing } from './callout'
 import { STEP_S, clamp, isInside, mix } from './geometry'
 import type { Box, Point } from './geometry'
-import { createPace } from './pace'
+import { PHONE_TIERS, TIERS, createPace } from './pace'
 import { createReel } from './reel'
 import type { Bar } from './reel'
-import { LAYERS, SCRIPT, SCRIPT_END, STOPS, flatHeight, poseOf, sceneAt, textAt } from './script'
-import type { Layer, Layout, Scene } from './script'
+import { LAYERS, barLimit, barScale, flatHeight, namesBars, poseOf, sceneAt, scriptFor, textAt } from './script'
+import type { Layer, Layout, Scene, Stop } from './script'
 
 const MIN_PINNED_HEIGHT = 560
+/** A phone shows less on each screen, so it needs less height for it. */
+const MIN_PINNED_PHONE = 480
 /** Left alone, the rings sway around the side where the prices near the middle face the reader. */
 const FACE = 0.95
 const SWAY = 0.55
@@ -25,6 +27,14 @@ const LOOK_MS = 900
 const WORDS_MS = 250
 const CALM_DRAW_MS = 2000
 const CALM_LOOK_MS = 60_000
+/** A phone nobody is touching draws half of its frames, which leaves it cooler. */
+const IDLE_AFTER_MS = 700
+const IDLE_DRAW_MS = 30
+/** Turning a phone resizes the page more than once, and scrolls it in between. */
+const TURN_MS = 700
+/** Room for the words beside a mark on the strips. */
+const MARK_LABEL = 92
+const NOWHERE: Box = { x: -1, y: -1, width: 0, height: 0 }
 
 interface Options {
   readonly root: HTMLElement
@@ -32,6 +42,16 @@ interface Options {
   readonly notes: Store<Notes>
   /** The venue the reader points at, or null. */
   readonly litVenue: () => number | null
+  /** A phone may take the graphics away from a page in the background. This runs once it gives them back. */
+  readonly onRestore: () => void
+}
+
+/** What the readout behind ?fps shows. */
+export interface Facts {
+  readonly tier: number
+  readonly tiers: number
+  readonly ratio: number
+  readonly draws: number
 }
 
 function part<TElement extends Element = HTMLElement>(root: HTMLElement, name: string): TElement {
@@ -61,19 +81,24 @@ export interface Stage {
   readonly stop: () => void
   /** Draws once more and hands over the canvas, which holds its pixels only until the browser shows the frame. */
   readonly snapshot: () => HTMLCanvasElement
+  readonly facts: () => Facts
 }
 
-export function startStage({ root, market, notes, litVenue }: Options): Stage | null {
+export function startStage({ root, market, notes, litVenue, onRestore }: Options): Stage | null {
   const born = performance.now()
   const canvas = part<HTMLCanvasElement>(root, 'stage')
   const books = createBooks(market, born)
   const made = createReel(canvas, books, born)
   if (!made) return null
   const reel = made
-  const pace = createPace(reel.renderer)
-  reel.setTier(pace.tier())
+  // By its screen and not the window, so it stays the same phone when it is turned.
+  const isHandset = Math.min(screen.width, screen.height) <= 640
+  const tiers = isHandset ? PHONE_TIERS : TIERS
+  const pace = createPace(reel.renderer, tiers)
+  reel.setTier(pace.current())
   const chooser = createChooser()
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
+  const phone = matchMedia('(max-width: 640px)')
 
   const hold = part(root, 'hold')
   const layers: Readonly<Record<Layer, HTMLElement>> = {
@@ -82,6 +107,7 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
     across: part(root, 'across'),
   }
   const hero = part(root, 'hero')
+  const playground = part(root, 'play')
   const ringSlots = parts(root, 'ring')
   const stripSlot = part(root, 'strip-slot')
   const strips = part(root, 'strips')
@@ -103,42 +129,88 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
   let clearing: Clearing
   let stripsBox: Box
 
+  /** Where the reader is: a stop of the scene, or how far into one of the sections after it. */
+  let place: { readonly stop: Stop } | { readonly section: Element; readonly share: number } = { stop: 'first' }
+  let turnedAt = -Infinity
+  let wide = 0
+
+  function notePlace() {
+    if (!isHandset || performance.now() - turnedAt < TURN_MS) return
+    const { scene, held } = layout
+    if (scrollY < scene.y + scene.height - held * 0.5) {
+      const { step } = sceneAt(scrollY, layout)
+      const { stops } = scriptFor(layout.phone)
+      const reached = (['across', 'apart', 'play', 'first'] as const).find((name) => step >= stops[name] - 0.45)
+      place = { stop: reached ?? 'first' }
+      return
+    }
+    const sections = [...(root.parentElement?.children ?? [])].filter((section) => section !== root)
+    const section = sections.findLast((each) => each.getBoundingClientRect().top <= innerHeight / 2)
+    if (!section) return
+    const { top, height } = section.getBoundingClientRect()
+    place = { section, share: -top / height }
+  }
+
+  function returnToPlace() {
+    if ('stop' in place) {
+      goTo(place.stop)
+      return
+    }
+    const { top, height } = place.section.getBoundingClientRect()
+    scrollTo({ top: scrollY + top + place.share * height, behavior: 'instant' })
+  }
+
   function measure() {
     root.dataset.stage = 'live'
-    const wantsPin = !calm.matches && innerHeight >= MIN_PINNED_HEIGHT
-    root.toggleAttribute('data-pinned', wantsPin)
+    const isPhone = phone.matches
+    // Trying the pinned layout can shorten the page, and the browser would move a reader who is further down.
+    root.style.minHeight = `${root.offsetHeight}px`
+    root.toggleAttribute('data-pinned', !calm.matches)
     // The drawing places these labels, and a place from another size could count as text that does not fit.
     for (const label of stripLabels) label.style.top = '0'
+    // While it is pinned, the scene is as tall as the screen with the browser's bars showing, wherever they are now.
+    const held = hold.clientHeight
     // Text that does not fit one screen cannot be pinned: large text settings, small windows.
-    const fits = Object.values(layers).every((layer) => layer.scrollHeight <= hold.clientHeight + 1)
-    const pinned = wantsPin && fits
+    const fits = Object.values(layers).every((layer) => layer.scrollHeight <= held + 1)
+    const pinned = !calm.matches && held >= (isPhone ? MIN_PINNED_PHONE : MIN_PINNED_HEIGHT) && fits
     root.toggleAttribute('data-pinned', pinned)
-    root.style.height = pinned ? `${(SCRIPT_END + 1) * innerHeight}px` : ''
+    root.style.height = pinned ? `${(scriptFor(isPhone).end + 1) * held}px` : ''
+    root.style.minHeight = ''
     const stretch = (element: HTMLElement) => ({
       y: element.getBoundingClientRect().top + scrollY,
       height: element.offsetHeight,
     })
     layout = {
       wide: document.documentElement.clientWidth,
-      high: innerHeight,
+      high: canvas.clientHeight,
       held: hold.clientHeight,
-      phone: innerWidth <= 900,
+      narrow: innerWidth <= 900,
+      phone: isPhone,
       pinned,
+      anchored: pinned && isPhone,
       scene: stretch(root),
       layers: { first: stretch(layers.first), apart: stretch(layers.apart), across: stretch(layers.across) },
       hero: boxIn(hero, layers.first),
+      play: boxIn(playground, layers.first),
       rings: ringSlots.map((slot) => boxIn(slot, layers.apart)),
       strips: boxIn(stripSlot, layers.across),
     }
     clearing = {
       callout: boxIn(callout, layers.first),
-      title: boxIn(title, layers.first),
-      lights: boxIn(lightList, layers.first),
+      rings: isPhone ? layout.play : layout.hero,
+      // On a phone these two have left by the time a bar is named.
+      title: isPhone ? NOWHERE : boxIn(title, layers.first),
+      lights: isPhone ? NOWHERE : boxIn(lightList, layers.first),
     }
     stripsBox = boxIn(strips, layers.across)
+    if (!layout.anchored) for (const name of ['--words', '--play']) layers.first.style.removeProperty(name)
     reel.setFlatHeight(flatHeight(layout))
     reel.resize()
     nextCalmDraw = 0
+    drawnAt = -Infinity
+    if (isHandset && wide !== 0 && wide !== layout.wide) turnedAt = performance.now()
+    wide = layout.wide
+    if (performance.now() - turnedAt < TURN_MS) returnToPlace()
   }
 
   let spin = 0
@@ -158,7 +230,9 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
   let nextCalmDraw = 0
   let lastTop = -1
   let wasLive = false
-  let text = textAt(0)
+  let text = textAt(0, scriptFor(phone.matches))
+  let quietSince = 0
+  let drawnAt = -Infinity
 
   function setBar(next: Bar | null) {
     bar = next
@@ -180,10 +254,18 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
   }
 
   function paintLayers(step: number) {
-    text = layout.pinned ? textAt(step) : { first: 1, apart: 1, across: 1, tags: 0, gap: 0 }
+    text = layout.pinned
+      ? textAt(step, scriptFor(layout.phone))
+      : { first: 1, play: 0, apart: 1, across: 1, tags: 0, gap: 0 }
     for (const name of LAYERS) {
       setOpacity(layers[name], text[name])
       layers[name].toggleAttribute('data-on', text[name] > 0.5)
+    }
+    if (layout.phone && layout.pinned) {
+      // Two screens share this layer, and the styles fade each one on its own.
+      setOpacity(layers.first, text.first > 0 || text.play > 0 ? 1 : 0)
+      layers.first.style.setProperty('--words', String(text.first))
+      layers.first.style.setProperty('--play', String(text.play))
     }
     setOpacity(gapTag, text.gap)
     tags.forEach((tag, index) => {
@@ -193,8 +275,9 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
   }
 
   function paintStrips({ step, shift }: Scene) {
-    if (step < SCRIPT.toStrips[0]) return
-    const isFlat = layout.pinned ? text.across > 0 : step === STOPS.across
+    const { moves, stops } = scriptFor(layout.phone)
+    if (step < moves.toStrips[0]) return
+    const isFlat = layout.pinned ? text.across > 0 : step === stops.across
     const reading = market.reading.get()
     const across = (side: 'bid' | 'ask') => {
       const best = reading[side]
@@ -208,8 +291,13 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
       setOpacity(marks[side], isShown ? 0.9 : 0)
       move(marks[side], { x: at[side], y: 0 })
     }
-    marks.bid.toggleAttribute('data-left', at.bid < at.ask)
-    marks.ask.toggleAttribute('data-left', at.ask <= at.bid)
+    /** The two labels point away from each other. A phone has no margin to spare, so there one turns back at the edge. */
+    const pointsLeft = (from: number, isLower: boolean) => {
+      if (!layout.phone) return isLower
+      return isLower ? from > MARK_LABEL : from > stripsBox.width - MARK_LABEL
+    }
+    marks.bid.toggleAttribute('data-left', pointsLeft(at.bid, at.bid < at.ask))
+    marks.ask.toggleAttribute('data-left', pointsLeft(at.ask, at.ask <= at.bid))
     stripLabels.forEach((label, index) => {
       label.style.top = `${reel.project(index, 0, 0, 0).y - shift.across - stripsBox.y}px`
     })
@@ -217,7 +305,7 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
 
   /** Prices around the mouth of the front ring, so it reads as a scale. */
   function paintDial(shift: number, amount: number) {
-    if (layout.phone || (amount === 0 && dial[0]?.style.opacity === '0')) return
+    if (layout.narrow || (amount === 0 && dial[0]?.style.opacity === '0')) return
     const first = Math.ceil((reel.centreOf(0) - 58) / 10) * 10
     dial.forEach((label, index) => {
       const price = first + index * 10
@@ -246,9 +334,9 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
     }
     const { x: left, y: top, width, height } = clearing.callout
     const right = left + width
-    const rule = Math.round(shift + (layout.phone ? top + height : top)) + 0.5
-    const corner = layout.phone ? right : Math.max(right, at.x)
-    const drop = layout.phone || at.x <= right ? `M${at.x.toFixed(1)} ${rule}` : ''
+    const rule = Math.round(shift + (layout.narrow ? top + height : top)) + 0.5
+    const corner = layout.narrow ? right : Math.max(right, at.x)
+    const drop = layout.narrow || at.x <= right ? `M${at.x.toFixed(1)} ${rule}` : ''
     leaderPath.setAttribute('d', `M${left} ${rule}H${corner.toFixed(1)}${drop}V${(at.y - 5).toFixed(1)}`)
     leaderDot.setAttribute('cx', at.x.toFixed(1))
     leaderDot.setAttribute('cy', at.y.toFixed(1))
@@ -258,17 +346,17 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
     notes.setState((held) => ({ ...held, bar: words }))
   }
 
-  const isFirst = (step: number) => step < SCRIPT.textOut[1]
+  const names = (step: number) => namesBars(step, layout.phone)
 
-  /** On the first screen the callout reads the bar under the pointer. Further down a small label does. */
+  /** While the callout is up it reads the bar under the pointer. Further down a small label does. */
   function pointBar(now: number, step: number) {
     const found = pointedAt && !drag?.moved ? reel.pick(pointedAt) : null
-    setOpacity(tip, found && !isFirst(step) ? 1 : 0)
+    setOpacity(tip, found && !names(step) ? 1 : 0)
     if (!found) {
       if (!drag?.moved) reel.mark(bar)
       return
     }
-    if (isFirst(step)) {
+    if (names(step)) {
       if (bar?.index !== found.index || bar.column !== found.column) setBar(found)
       chooser.hold(now)
       return
@@ -321,7 +409,7 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
 
   function look(now: number, { step, shift }: Scene, isCalm: boolean) {
     const seen = reel.seenBars()
-    if (seen && isFirst(step) && !drag && !pointedAt)
+    if (seen && names(step) && !drag && !pointedAt)
       setBar(
         chooser.next(bar, {
           seen,
@@ -334,7 +422,7 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
           midOf: books.midAt,
         }),
       )
-    if (!isFirst(step)) {
+    if (!names(step)) {
       if (bar) setBar(null)
       return
     }
@@ -357,14 +445,15 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
     lightRings(seconds, isCalm)
     reel.update(now, isCalm ? 1 : seconds)
     const scene = sceneAt(top, layout)
+    reel.setBars(barLimit(scene, layout.phone), barScale(scene, layout.phone))
     VENUE_IDS.forEach((_, index) => reel.place(index, poseOf(index, scene, layout, { spin, lean, lights })))
     paintLayers(scene.step)
     paintStrips(scene)
     look(now, scene, isCalm)
     if (pointedAt) pointBar(now, scene.step)
-    const first = layout.pinned ? text.first : scene.step === STOPS.first ? 1 : 0
+    const first = layout.pinned ? text.first : scene.step === scriptFor(layout.phone).stops.first ? 1 : 0
     paintDial(scene.shift.first, first)
-    paintBar(now, scene.shift.first, first)
+    paintBar(now, scene.shift.first, layout.phone ? text.play : first)
     reel.draw(now)
   }
 
@@ -387,11 +476,19 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
       return
     }
     if (!calm.matches && now - born > 900 && pace.frame(gap)) {
-      reel.setTier(pace.tier())
+      reel.setTier(pace.current())
       canvas.dataset.tier = String(pace.tier())
     }
-    const isIdle = calm.matches && now < nextCalmDraw && top === lastTop && litVenue() === wasLit && !pointedAt
-    if (!isIdle) paint(now, Math.min(0.05, gap / 1000), top)
+    const isStill = top === lastTop && litVenue() === wasLit && !pointedAt
+    if (!isStill || drag) quietSince = now
+    const isIdle = calm.matches
+      ? isStill && now < nextCalmDraw
+      : isHandset && now - quietSince > IDLE_AFTER_MS && now - drawnAt < IDLE_DRAW_MS
+    if (!isIdle) {
+      const since = isHandset ? now - drawnAt : gap
+      drawnAt = now
+      paint(now, Math.min(0.05, since / 1000), top)
+    }
     wasLit = litVenue()
     lastTop = top
   }
@@ -406,7 +503,13 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
     running = 0
   }
 
-  const goTo = (name: Layer) => scrollTo({ top: layout.scene.y + STOPS[name] * layout.high, behavior: 'instant' })
+  function goTo(name: Stop) {
+    const { scene, held, pinned, layers: places } = layout
+    const top = pinned
+      ? scene.y + scriptFor(layout.phone).stops[name] * held
+      : places[name === 'play' ? 'first' : name].y
+    scrollTo({ top, behavior: 'instant' })
+  }
 
   /** Going live makes the page taller. A reader who already scrolled keeps their place. */
   function settle() {
@@ -440,7 +543,7 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
       const moved = event.clientX - drag.x
       if (Math.abs(moved) > 4) drag.moved = touched = true
       if (!drag.moved) return
-      const turned = moved / (layout.phone ? 110 : 220)
+      const turned = moved / (layout.narrow ? 110 : 220)
       spin += turned
       spinSpeed = mix(spinSpeed, turned / Math.max(0.008, (event.timeStamp - drag.at) / 1000), 0.4)
       drag.x = event.clientX
@@ -458,7 +561,7 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
     // A tap reads the bar once and leaves it in the callout.
     const { step } = sceneAt(scrollY, layout)
     if (tapped) pointBar(performance.now(), step)
-    if (tapped && !isFirst(step)) setTimeout(stopPointing, 2500)
+    if (tapped && !names(step)) setTimeout(stopPointing, 2500)
     else stopPointing()
   }
   grab.addEventListener('pointerup', release, { signal })
@@ -487,8 +590,27 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
   )
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()), { signal })
   addEventListener('resize', measure, { signal })
+  addEventListener('scroll', notePlace, { signal, passive: true })
+  canvas.addEventListener(
+    'webglcontextlost',
+    (event) => {
+      event.preventDefault()
+      stop()
+    },
+    { signal },
+  )
+  canvas.addEventListener('webglcontextrestored', onRestore, { signal })
   calm.addEventListener('change', measure, { signal })
-  const resized = new ResizeObserver(measure)
+  let remeasuring = 0
+  const resized = new ResizeObserver(() => {
+    if (!isHandset) {
+      measure()
+      return
+    }
+    // Turning a phone changes the boxes this watches while it answers, which browsers report as an error.
+    cancelAnimationFrame(remeasuring)
+    remeasuring = requestAnimationFrame(measure)
+  })
   const stopTrades = market.onTrades((trades) => {
     if (calm.matches) return
     for (const { venue, ...trade } of trades) reel.addTrade({ ...trade, index: VENUE_IDS.indexOf(venue) })
@@ -515,6 +637,7 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
       stop()
       events.abort()
       resized.disconnect()
+      cancelAnimationFrame(remeasuring)
       stopTrades()
     },
     snapshot() {
@@ -523,5 +646,11 @@ export function startStage({ root, market, notes, litVenue }: Options): Stage | 
       reel.draw(now + 1_000)
       return canvas
     },
+    facts: () => ({
+      tier: pace.tier(),
+      tiers: tiers.length,
+      ratio: canvas.width / canvas.clientWidth,
+      draws: reel.draws(),
+    }),
   }
 }

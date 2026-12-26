@@ -12,6 +12,7 @@ import { VenueLogo } from '#/ui/VenueLogo'
 import { Button } from '#/ui/primitives/Button'
 import { nextFrame } from '#/wallet/motion'
 import { BestPrice, GapNow, GapTag, MidPrice, PlainState, VenueState } from './Figures'
+import { PHONE } from './screen'
 import { NOT_LIT, litOf } from './lights'
 import type { Lights } from './lights'
 import { OpenBook, SourceLink } from './Links'
@@ -21,11 +22,12 @@ import type { Notes } from './notes'
 import { TRADES_ON, nameOf, utcMinute } from './words'
 import styles from './landing.module.css'
 import still from './still.webp'
+import phoneStill from './still.phone.webp'
 
 const ABOUT: Record<VenueId, { readonly kind: string; readonly feed: string }> = {
   binance: {
     kind: 'Spot, priced in USDT.',
-    feed: 'The book starts from up to 1,000 price levels a side.',
+    feed: 'Tape loads up to 1,000 price levels a side to start.',
   },
   hyperliquid: {
     kind: 'Perps with USDC collateral.',
@@ -102,8 +104,12 @@ function Tip({ notes }: { readonly notes: Store<Notes> }) {
 function First({ live, lights, notes }: { live: boolean; lights: Store<Lights>; notes: Store<Notes> }) {
   return (
     <section data-part="first" className={`${styles.layer} ${styles.first}`}>
-      <img src={still} alt="" width={1440} height={900} fetchPriority="high" className={styles.still} />
+      <picture className={styles.picture}>
+        <source media={PHONE} srcSet={phoneStill} />
+        <img src={still} alt="" width={1440} height={900} fetchPriority="high" className={styles.still} />
+      </picture>
       <div data-part="hero" className={styles.hero} />
+      <div data-part="play" className={styles.play} />
       <div data-part="callout" className={styles.callout}>
         <p className={styles.means}>Each bar is money waiting at a price.</p>
         <BarNote notes={notes} />
@@ -152,8 +158,9 @@ function VenueCard({ venue, lights }: { readonly venue: VenueId; readonly lights
         <p className={styles.price}>
           <MidPrice venue={venue} /> <VenueState venue={venue} />
         </p>
-        <p>
-          {ABOUT[venue].kind} <span className={styles.more}>{ABOUT[venue].feed}</span>{' '}
+        <p className={styles.about}>
+          <span className={styles.wide}>{ABOUT[venue].kind}</span>{' '}
+          <span className={styles.more}>{ABOUT[venue].feed}</span>{' '}
           <span className={styles.can}>{trades ? 'You can trade here.' : 'Read only in Tape.'}</span>
         </p>
         <nav className={styles.links} aria-label={`${nameOf(venue)} markets`}>
@@ -185,8 +192,11 @@ function Across() {
         <BestPrice side="ask" />
       </dl>
       <p className={styles.how}>
-        Each strip is one venue&apos;s book. Price runs left to right, one bar per dollar. The taller the bar, the more
-        money is waiting there. <PlainState />
+        Each strip is one venue&apos;s book.{' '}
+        <span className={styles.wide}>
+          Price runs left to right, one bar per dollar. The taller the bar, the more money is waiting there.
+        </span>{' '}
+        <PlainState />
       </p>
       <div data-part="strips" className={styles.strips}>
         <div data-part="strip-slot" className={styles.stripSlot} />
@@ -260,12 +270,26 @@ export function Scene({ stage, onStage }: { stage: Stage | null; onStage: (stage
       await nextFrame()
       await nextFrame()
       const { startStage } = await import('./machine/stage')
-      if (isGone || !root.current) return
-      started = startStage({ root: root.current, market, notes, litVenue: () => litOf(lights.get()) })
-      onStage(started)
+      const start = () => {
+        if (isGone || !root.current) return
+        started?.stop()
+        started = startStage({
+          root: root.current,
+          market,
+          notes,
+          litVenue: () => litOf(lights.get()),
+          onRestore: start,
+        })
+        if (!started) root.current.dataset.still = 'No WebGL 2'
+        onStage(started)
+      }
+      start()
     }
     // The still picture stays when the drawing cannot start.
-    begin().catch((error: unknown) => report(error, 'landing', true))
+    begin().catch((error: unknown) => {
+      if (root.current) root.current.dataset.still = String(error)
+      report(error, 'landing', true)
+    })
     return () => {
       isGone = true
       started?.stop()
