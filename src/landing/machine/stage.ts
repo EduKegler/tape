@@ -12,7 +12,7 @@ import type { Box, Point } from './geometry'
 import { PHONE_TIERS, TIERS, createPace } from './pace'
 import { createReel } from './reel'
 import type { Bar } from './reel'
-import { LAYERS, flatHeight, namesBars, poseOf, sceneAt, scriptFor, textAt } from './script'
+import { LAYERS, barLimit, barScale, flatHeight, namesBars, poseOf, sceneAt, scriptFor, textAt } from './script'
 import type { Layer, Layout, Scene, Stop } from './script'
 
 const MIN_PINNED_HEIGHT = 560
@@ -445,6 +445,7 @@ export function startStage({ root, market, notes, litVenue, onRestore }: Options
     lightRings(seconds, isCalm)
     reel.update(now, isCalm ? 1 : seconds)
     const scene = sceneAt(top, layout)
+    reel.setBars(barLimit(scene, layout.phone), barScale(scene, layout.phone))
     VENUE_IDS.forEach((_, index) => reel.place(index, poseOf(index, scene, layout, { spin, lean, lights })))
     paintLayers(scene.step)
     paintStrips(scene)

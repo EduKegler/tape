@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { LAYERS, namesBars, poseOf, sceneAt, scriptFor, textAt } from './script'
+import { DISTANCE, FOV, RING_WIDTH, times } from './geometry'
+import type { Pose, Rotation } from './geometry'
+import { LAYERS, TALLEST_ON_PHONE, barScale, namesBars, poseOf, sceneAt, scriptFor, textAt } from './script'
 import type { Layout } from './script'
 
 const WIDE = scriptFor(false)
@@ -66,6 +68,83 @@ describe('a phone', () => {
 
   it('leaves it to the page to scroll the drawing away', () => {
     expect(sceneAt(phone.scene.height, phone).shift.across).toBe(0)
+  })
+})
+
+/** The highest and lowest pixel a ring can draw when every bar is as tall as the drawing allows. */
+function reachOf(pose: Pose, high: number, tall: number) {
+  const unit = (2 * DISTANCE * Math.tan(FOV / 2)) / high
+  const [axisX, axisY, axisZ, real] = pose.rotation
+  const back: Rotation = [-axisX, -axisY, -axisZ, real]
+  const rows = Array.from({ length: 720 }, (_, at) => {
+    const angle = (Math.floor(at / 2) * Math.PI) / 180
+    const deep = pose.along + (at % 2 ? 0.5 : -0.5) * RING_WIDTH
+    const tip: Rotation = [(1 + tall) * Math.sin(angle), (1 + tall) * Math.cos(angle), deep, 0]
+    const [, up, near] = times(times(pose.rotation, tip), back)
+    const size = pose.radius * unit
+    const world = (high / 2 - pose.y) * unit + up * size
+    return high / 2 - (world * DISTANCE) / (DISTANCE - near * size) / unit
+  })
+  return { top: Math.min(...rows), bottom: Math.max(...rows) }
+}
+
+describe.each([
+  [375, 667],
+  [393, 659],
+  [393, 852],
+  [430, 932],
+])('the tallest bars on a phone of %i by %i', (wide, held) => {
+  // The boxes the styles give: a title that ends above the list, and four rows that share the rest.
+  const titleEnd = 62 + Math.min(wide * 0.1, 46) * 0.95
+  const row = (held - 14 - titleEnd - 6) / 4
+  const small: Layout = {
+    wide,
+    high: held,
+    held,
+    narrow: true,
+    phone: true,
+    pinned: true,
+    anchored: true,
+    scene: { y: 0, height: (PHONE.end + 1) * held },
+    layers: { first: { y: 0, height: held }, apart: { y: 0, height: held }, across: { y: 0, height: held } },
+    hero: { x: 0, y: 44, width: wide, height: held / 2 },
+    play: { x: 0, y: 206, width: wide, height: held - 272 },
+    rings: [0, 1, 2, 3].map((index) => ({
+      x: 20,
+      y: titleEnd + 6 + row * index,
+      width: (wide - 54) / 2,
+      height: row,
+    })),
+    strips: { x: 20, y: held * 0.45, width: wide - 40, height: held * 0.5 },
+  }
+  const reachAt = (step: number) => {
+    const scene = sceneAt(step * held, small)
+    return [0, 1, 2, 3].map((index) =>
+      reachOf(
+        poseOf(index, scene, small, { spin: 0, lean: { x: 0, y: 0 }, lights: [1, 1, 1, 1] }),
+        held,
+        TALLEST_ON_PHONE * barScale(scene, true),
+      ),
+    )
+  }
+
+  it('stay under the title for as long as it can be read', () => {
+    for (let step = PHONE.moves.cardsIn[0]; step < PHONE.moves.cardsOut[1]; step += 0.01)
+      expect(Math.min(...reachAt(step).map(({ top }) => top)), `at ${step.toFixed(2)}`).toBeGreaterThan(titleEnd)
+  })
+
+  it('stay in the row of their own venue', () => {
+    reachAt(PHONE.stops.apart).forEach(({ top, bottom }, index) => {
+      const slot = small.rings[index]!
+      expect(top).toBeGreaterThanOrEqual(slot.y)
+      expect(bottom).toBeLessThanOrEqual(slot.y + slot.height)
+    })
+  })
+
+  it('stay between the line of the named bar and the hint', () => {
+    const reaches = reachAt(PHONE.stops.play)
+    expect(Math.min(...reaches.map(({ top }) => top))).toBeGreaterThan(210)
+    expect(Math.max(...reaches.map(({ bottom }) => bottom))).toBeLessThan(held - 43)
   })
 })
 

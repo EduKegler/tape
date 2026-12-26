@@ -14,6 +14,8 @@ const float SLICE_Z = ${SLICE_Z.toFixed(6)};
 const float WIDTH = ${RING_WIDTH.toFixed(6)};
 uniform float uTall; // bar height once a strip is flat, against the height on a ring
 float tall(float k) { return mix(1.0, uTall, (1.0 - k) * (1.0 - k)); }
+uniform vec2 uBar; // the tallest a bar may stand, and how much of it is drawn
+float trim(float height) { return min(height, uBar.x) * uBar.y; }
 // When one venue is lit the others lie low, so a thin book is not hidden behind its neighbours.
 float stand(float light) { return mix(0.18, 1.0, smoothstep(0.16, 1.0, light)); }
 vec3 bend(float s, float height, float z, float k) {
@@ -75,7 +77,7 @@ void main() {
     lift += wave.w * exp(-away * away * 26.0) * exp(-wave.z * 1.9);
   }
   float raw = height;
-  height = (height * height * 0.62 + height * 0.06 + lift * (0.25 + height) * end) * tall(k) * stand(look.z);
+  height = trim(height * height * 0.62 + height * 0.06 + lift * (0.25 + height) * end) * tall(k) * stand(look.z);
   if (raw < 0.004) { gl_Position = vec4(2.0); return; }
   vec3 corner = CORNER[gl_VertexID];
   vec3 normal = NORMAL[gl_VertexID / 6];
@@ -147,7 +149,7 @@ void main() {
   float seconds = aSide.y;
   float spring = 1.0 + 0.55 * exp(-seconds * 5.0) * cos(seconds * 15.0);
   float grow = min(1.0, seconds * 14.0);
-  float height = (0.26 + aTrade.w * aTrade.w * 0.44) * tall(look.x) * stand(look.z) * spring * grow * smoothstep(0.0, 3.0, float(${SLICES}) - age);
+  float height = trim((0.26 + aTrade.w * aTrade.w * 0.44) * spring * grow) * tall(look.x) * stand(look.z) * smoothstep(0.0, 3.0, float(${SLICES}) - age);
   vec3 corner = CORNER[gl_VertexID];
   float z = WIDTH * 0.5 - age * SLICE_Z - SLICE_Z * 0.5 + 0.004;
   vec3 position = bend(s + corner.x * STEP_S * 0.95, corner.y * height, z + corner.z * SLICE_Z * 1.1, look.x);
@@ -174,7 +176,7 @@ void main() {
   if (life <= 0.0) { gl_Position = vec4(2.0); return; }
   float s = (aFrom.y + 0.5 - look.y) * STEP_S;
   float travel = 1.0 - exp(-seconds * 2.4);
-  vec3 position = bend(s + aSeed.x * travel, aFrom.w + aSeed.z * travel, WIDTH * 0.5 + aSeed.y * travel, look.x);
+  vec3 position = bend(s + aSeed.x * travel, (aFrom.w + aSeed.z * travel) * uBar.y, WIDTH * 0.5 + aSeed.y * travel, look.x);
   vec4 world = uModel[ring] * vec4(position, 1.0);
   gl_Position = uProjection * world;
   gl_PointSize = uPixel * (1.2 + 2.2 * life) * ${DISTANCE.toFixed(1)} / -world.z;

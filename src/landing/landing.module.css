@@ -1247,12 +1247,13 @@ button.light[aria-pressed='true'] {
 
   .best {
     justify-content: space-between;
-    gap: 22px;
+    gap: 12px;
     margin-top: 14px;
   }
 
+  /* Two prices of 100,000.00 or more fit side by side. */
   .best dd {
-    font-size: min(9.4vw, 40px);
+    font-size: min(7.9vw, 40px);
   }
 
   .best :is(dt, small) {
@@ -1688,6 +1689,17 @@ button.light[aria-pressed='true'] {
 
   .footer .links a:first-child {
     justify-content: flex-start;
+  }
+}
+
+/* The rings are smaller here, and their names have to fit inside them. */
+@media (max-width: 640px) and (max-height: 740px) {
+  .scene[data-stage] .venues h3 {
+    font-size: 15.5px;
+  }
+
+  .venues .price :global(.num) {
+    font-size: 14.5px;
   }
 }
 

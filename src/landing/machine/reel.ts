@@ -151,6 +151,8 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
   let lastDraw = -Infinity
   let draws = 0
   let flatHeight = 1.9
+  let tallest = Infinity
+  let barScale = 1
   let clock = startedAt
 
   const unit = () => (2 * DISTANCE * Math.tan(FOV / 2)) / height
@@ -198,7 +200,7 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     const ring = rings[index]!
     const shown = ring.shown[wrap(column)] ?? 0
     const along = (column + 0.5 - ring.centre) * STEP_S
-    const tip = project(index, along, tipOf(shown) * standOf(index))
+    const tip = project(index, along, tipOf(shown) * barScale * standOf(index))
     return { ...tip, index, column, price: column + ring.base, height: shown, inside: Math.abs(along) < 2.9 }
   }
 
@@ -285,6 +287,7 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     gl.uniform4fv(program.at('uRing'), looks)
     gl.uniform1f(program.at('uFlow'), clamp((clock - flowStart) / SLICE_MS))
     gl.uniform1f(program.at('uTall'), flatHeight)
+    gl.uniform2f(program.at('uBar'), Math.min(tallest, 1000), barScale)
   }
 
   /** With `naming`, each bar gets a colour that says which one it is. */
@@ -387,6 +390,11 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     },
     setFlatHeight(value: number) {
       flatHeight = value
+    },
+    /** Limits how tall bars stand, for a screen with text right above a ring. */
+    setBars(limit: number, scale: number) {
+      tallest = limit
+      barScale = scale
     },
     centreOf: (index: number) => rings[index]!.centre + rings[index]!.base,
     alongPrice: (index: number, price: number) => (price - rings[index]!.base - rings[index]!.centre) * STEP_S,

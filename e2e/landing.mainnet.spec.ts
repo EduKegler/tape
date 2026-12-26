@@ -295,6 +295,18 @@ test.describe('on the narrowest phone', () => {
     }
   })
 
+  test('two prices over 100,000 fit side by side', async ({ page }) => {
+    await openRings(page)
+    await goToScreen(page, 3.15)
+    const [bid, ask] = await page.locator('dd .num:visible').evaluateAll((shown) => {
+      for (const price of shown) price.textContent = '108,888.88'
+      return shown.map((price) => price.getBoundingClientRect().toJSON() as { left: number; right: number })
+    })
+    expect(bid!.left).toBeGreaterThanOrEqual(20)
+    expect(ask!.left - bid!.right).toBeGreaterThanOrEqual(10)
+    expect(ask!.right).toBeLessThanOrEqual(355.5)
+  })
+
   test('recorded prices stay inside the margins', async ({ page }) => {
     await page.route(/worker/, (route) => route.abort())
     await page.goto('/landing')
