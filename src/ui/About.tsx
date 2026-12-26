@@ -12,6 +12,8 @@ import { marketQuery } from './queries'
 
 const LABELS = fromKeys(VENUE_IDS, (venue) => VENUES[venue].label)
 
+const LINKS_PER_VENUE = 2
+
 export function About({ venue, base }: { venue: VenueId; base: Base }) {
   const spec = useQuery(marketQuery(venue, base)).data
   const recorded = NETWORK === 'mainnet' ? recordedRules(venue, base) : null
@@ -25,7 +27,9 @@ export function About({ venue, base }: { venue: VenueId; base: Base }) {
     sendsOrders: sendsOrders(venue),
   })
   const elsewhere = VENUE_IDS.filter((other) => other !== venue).flatMap((other) =>
-    PINNED_BASES.filter((pinned) => pinned !== base).map((pinned) => ({ venue: other, base: pinned })),
+    PINNED_BASES.filter((pinned) => pinned !== base)
+      .slice(0, LINKS_PER_VENUE)
+      .map((pinned) => ({ venue: other, base: pinned })),
   )
   return (
     <Panel title={`About ${base} on ${LABELS[venue]}`}>
