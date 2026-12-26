@@ -294,6 +294,8 @@ Sizes come only from the closed scale 11, 12, 13, 18, 22 and 24px. Weights stop 
 
 The trading screen fills the viewport from 1024px up. A header (48px) and the venue strip (44px, 48px from the `wide` breakpoint at 85rem, inset by the gutter) sit on top. Under them a grid holds the panels: the chart column takes the rest of the width beside the book (18.25rem, 19.75rem from `wide`), trades (16.5rem) and the ticket (22rem). Rows are the chart (flexible), Depth (13rem) and Account (12rem, 13rem from `wide`). The ticket spans the top two rows; the Venues table sits under it beside Account. A 26px status bar closes the screen.
 
+While the trader has no account to show, Account narrows to 14rem and an About card takes the rest of its row: what the market is, how its book is built and links to other markets. Once an account shows, Account takes the row back and About leaves the desktop screen. Below 1024px About is always the last card. Its copy has to fit the card at 1280x800 without scrolling.
+
 Every gap and padding is a step of `SPACING_STEPS`. Gutters between cards and around the grid are 0.625rem (8.1px). Panel titles are 2.75rem (36px) tall with 0.75rem side padding. Table rows are 1.875rem. Book and trade rows are 26px, and the book shows as many levels a side as fit its height.
 
 Below 1024px the panels stack in one column with fixed heights. Below 1024px the venue strip stacks its four tabs. The header lays out on one line from 1024px, where 24h stats that do not fit drop out of view instead of wrapping, so it keeps its height when they land. Below 1024px it wraps.

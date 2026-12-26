@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toBase } from '@tape/core/ids'
-import { SITEMAP_PATHS, marketHead, notFoundHead, robots, sitemap } from './seo'
+import { SITEMAP_PATHS, historyHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
 
 const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC'), listed: true } as const
 
@@ -12,7 +12,7 @@ describe('marketHead', () => {
         {
           name: 'description',
           content:
-            'Live BTC order book, trades, depth and candles on Hyperliquid, beside the best bid and ask on the other venues.',
+            'Live BTC perp order book on Hyperliquid, with trades, depth and candles. Compare the best bid and ask across venues.',
         },
         { property: 'og:type', content: 'website' },
         { property: 'og:site_name', content: 'Tape' },
@@ -20,7 +20,7 @@ describe('marketHead', () => {
         {
           property: 'og:description',
           content:
-            'Live BTC order book, trades, depth and candles on Hyperliquid, beside the best bid and ask on the other venues.',
+            'Live BTC perp order book on Hyperliquid, with trades, depth and candles. Compare the best bid and ask across venues.',
         },
         { property: 'og:url', content: 'https://tape.example/hyperliquid/BTC' },
         { name: 'twitter:card', content: 'summary' },
@@ -51,6 +51,35 @@ describe('marketHead', () => {
     expect(marketHead({ ...btc, network: 'mainnet', site: undefined }).meta).not.toContainEqual(
       expect.objectContaining({ name: 'robots' }),
     )
+  })
+})
+
+describe('termsHead', () => {
+  it('points the canonical and og:url at the terms, with a description of its own', () => {
+    const head = termsHead('mainnet', 'https://tape.example')
+    const description =
+      "Tape doesn't hold your funds. Read about fees on Hyperliquid orders and where you can't trade perps through Tape."
+    expect(head.links).toEqual([{ rel: 'canonical', href: 'https://tape.example/terms' }])
+    expect(head.meta).toEqual([
+      { title: 'Terms · Tape' },
+      { name: 'description', content: description },
+      { property: 'og:type', content: 'website' },
+      { property: 'og:site_name', content: 'Tape' },
+      { property: 'og:title', content: 'Terms · Tape' },
+      { property: 'og:description', content: description },
+      { property: 'og:url', content: 'https://tape.example/terms' },
+      { name: 'twitter:card', content: 'summary' },
+    ])
+  })
+})
+
+describe('historyHead', () => {
+  it('asks search engines not to index it on either network', () => {
+    expect(historyHead('mainnet').meta).toEqual([{ title: 'History · Tape' }, { name: 'robots', content: 'noindex' }])
+    expect(historyHead('testnet').meta).toEqual([
+      { title: 'History · Tape testnet' },
+      { name: 'robots', content: 'noindex' },
+    ])
   })
 })
 

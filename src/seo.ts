@@ -21,10 +21,18 @@ type MarketPage = {
   readonly listed: boolean
 }
 
-export function marketHead({ venue, venueLabel, base, network, site, listed }: MarketPage) {
-  const title = `${base} on ${venueLabel} · ${listed ? 'Live order book' : 'Not shown'} · Tape${network === 'testnet' ? ' testnet' : ''}`
-  const description = `Live ${base} order book, trades, depth and candles on ${venueLabel}, beside the best bid and ask on the other venues.`
-  const url = site ? new URL(marketPath(venue, base), site).href : undefined
+type Page = {
+  readonly title: string
+  readonly description: string
+  readonly path: string
+  readonly network: Network
+  readonly site: string | undefined
+}
+
+const titled = (name: string, network: Network): string => `${name} · Tape${network === 'testnet' ? ' testnet' : ''}`
+
+function pageHead({ title, description, path, network, site }: Page) {
+  const url = site ? new URL(path, site).href : undefined
   const meta: Tag[] = [
     { title },
     { name: 'description', content: description },
@@ -40,8 +48,33 @@ export function marketHead({ venue, venueLabel, base, network, site, listed }: M
   return { meta, links }
 }
 
+export function marketHead({ venue, venueLabel, base, network, site, listed }: MarketPage) {
+  return pageHead({
+    title: titled(`${base} on ${venueLabel} · ${listed ? 'Live order book' : 'Not shown'}`, network),
+    description: `Live ${base} ${venue === 'binance' ? 'spot' : 'perp'} order book on ${venueLabel}, with trades, depth and candles. Compare the best bid and ask across venues.`,
+    path: marketPath(venue, base),
+    network,
+    site,
+  })
+}
+
+export function termsHead(network: Network, site: string | undefined) {
+  return pageHead({
+    title: titled('Terms', network),
+    description:
+      "Tape doesn't hold your funds. Read about fees on Hyperliquid orders and where you can't trade perps through Tape.",
+    path: '/terms',
+    network,
+    site,
+  })
+}
+
+export function historyHead(network: Network) {
+  return { meta: [{ title: titled('History', network) }, { name: 'robots', content: 'noindex' }] }
+}
+
 export function notFoundHead(network: Network) {
-  return { meta: [{ title: `Page not found · Tape${network === 'testnet' ? ' testnet' : ''}` }] }
+  return { meta: [{ title: titled('Page not found', network) }] }
 }
 
 export function sitemap(origin: string, paths: readonly string[]): string {
