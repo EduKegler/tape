@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toBase } from '@tape/core/ids'
-import { SITEMAP_PATHS, historyHead, landingHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
+import { SITEMAP_PATHS, historyHead, homeHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
 
 const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC'), listed: true } as const
 
@@ -54,11 +54,47 @@ describe('marketHead', () => {
   })
 })
 
-describe('landingHead', () => {
-  it.each(['mainnet', 'testnet'] as const)('asks engines once to skip the page on %s', (network) => {
-    const { meta, links } = landingHead(network, 'https://tape.example', 'Hyperliquid')
-    expect(meta.filter((tag) => tag.name === 'robots')).toEqual([{ name: 'robots', content: 'noindex' }])
-    expect(links).toEqual([{ rel: 'canonical', href: 'https://tape.example/landing' }])
+describe('homeHead', () => {
+  it('points at the root, with a sharing picture and the name of the site', () => {
+    const { meta, links, scripts } = homeHead('mainnet', 'https://tape.example', 'Hyperliquid')
+    const description =
+      'Compare BTC, ETH and SOL on Binance, Hyperliquid, dYdX and Orderly, live. Open one order book at a time. Trade on Hyperliquid with orders signed in your browser.'
+    expect(links).toEqual([{ rel: 'canonical', href: 'https://tape.example/' }])
+    expect(meta).toEqual([
+      { title: 'Compare BTC on four venues, live · Tape' },
+      { name: 'description', content: description },
+      { property: 'og:type', content: 'website' },
+      { property: 'og:site_name', content: 'Tape' },
+      { property: 'og:title', content: 'Compare BTC on four venues, live · Tape' },
+      { property: 'og:description', content: description },
+      { property: 'og:url', content: 'https://tape.example/' },
+      { property: 'og:image', content: 'https://tape.example/share.jpg' },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { property: 'og:image:alt', content: 'Four rings of order book bars, one per venue' },
+      { name: 'twitter:card', content: 'summary_large_image' },
+    ])
+    expect(scripts).toEqual([
+      {
+        type: 'application/ld+json',
+        children: '{"@context":"https://schema.org","@type":"WebSite","name":"Tape","url":"https://tape.example/"}',
+      },
+    ])
+  })
+
+  it('leaves out what needs an address when the build names no site', () => {
+    const { meta, links, scripts } = homeHead('mainnet', undefined, 'Hyperliquid')
+    expect(links).toEqual([])
+    expect(scripts).toBeUndefined()
+    expect(meta.filter((tag) => tag.property?.startsWith('og:image'))).toEqual([])
+    expect(meta).toContainEqual({ name: 'twitter:card', content: 'summary' })
+  })
+
+  it('asks engines to skip a testnet home page', () => {
+    expect(homeHead('testnet', 'https://tape.example', 'Hyperliquid').meta).toContainEqual({
+      name: 'robots',
+      content: 'noindex',
+    })
   })
 })
 
@@ -112,8 +148,9 @@ describe('sitemap', () => {
     )
   })
 
-  it('points at BTC, ETH and SOL on each of the four venues', () => {
+  it('points at the home page, then at BTC, ETH and SOL on each of the four venues', () => {
     expect(SITEMAP_PATHS).toEqual([
+      '/',
       '/binance/BTC',
       '/binance/ETH',
       '/binance/SOL',

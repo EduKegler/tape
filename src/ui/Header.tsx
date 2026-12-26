@@ -45,7 +45,7 @@ export function Header({ venue, base }: { venue: VenueId; base: Base }) {
 
 export function Brand() {
   return (
-    <Link to="/" className="flex shrink-0 items-center gap-2 text-level1">
+    <Link to="/" preload={false} className="flex shrink-0 items-center gap-2 text-level1">
       <svg role="img" aria-label="Tape" viewBox="0 0 95 32" className="h-5 w-auto">
         <path fill="currentColor" d={`${MARK}${WORDMARK}`} />
       </svg>
