@@ -191,7 +191,7 @@ test('a deposit clicked offline goes to the wallet at once, not when the network
   await deposit.click()
 
   await expect(dialog.getByRole('button', { name: 'Waiting for Test Wallet…' })).toBeDisabled()
-  expect(wallet.askedFor('send')).toHaveLength(1)
+  await expect.poll(() => wallet.askedFor('send')).toHaveLength(1)
   await context.setOffline(false)
   wallet.rejectSend()
   await expect(dialog.getByRole('alert')).toHaveText('You declined in the wallet. Nothing was sent.')
