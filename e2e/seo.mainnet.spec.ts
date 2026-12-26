@@ -37,6 +37,27 @@ test('each sitemap URL answers itself, and the default interval redirects to it'
   expect(`${target.pathname}${target.search}`).toBe('/hyperliquid/BTC')
 })
 
+test('a trailing slash redirects for good and keeps the query, while the root still redirects for now', async ({
+  request,
+  baseURL,
+}) => {
+  const answer = async (path: string) => {
+    const response = await request.get(path, { maxRedirects: 0 })
+    const target = new URL(response.headers().location ?? '', baseURL)
+    return [response.status(), target.href.replace(`${baseURL}`, '')]
+  }
+  expect(await answer('/binance/BTC/')).toEqual([308, '/binance/BTC'])
+  expect(await answer('/binance/BTC/?interval=5m&utm_source=a%20b')).toEqual([
+    308,
+    '/binance/BTC?interval=5m&utm_source=a%20b',
+  ])
+  expect(await answer('/terms/')).toEqual([308, '/terms'])
+  expect(await answer('/history/?venue=dydx')).toEqual([308, '/history?venue=dydx'])
+
+  expect(await answer('/')).toEqual([307, '/hyperliquid/BTC'])
+  expect(await answer('/history')).toEqual([307, '/history?venue=all&kind=all&totals=venue'])
+})
+
 test('the server sends each market what is its own, before any script runs', async ({ request }) => {
   const read = async (path: string) => (await request.get(path)).text()
   const dydx = await read('/dydx/ETH')
