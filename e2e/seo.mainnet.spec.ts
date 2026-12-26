@@ -37,6 +37,34 @@ test('each sitemap URL answers itself, and the default interval redirects to it'
   expect(`${target.pathname}${target.search}`).toBe('/hyperliquid/BTC')
 })
 
+test('the server sends each market what is its own, before any script runs', async ({ request }) => {
+  const read = async (path: string) => (await request.get(path)).text()
+  const dydx = await read('/dydx/ETH')
+  expect(dydx).toContain('About ETH on dYdX')
+  expect(dydx).toContain('ETH-USD is a perpetual on dYdX Chain, quoted in USD.')
+  expect(dydx).toContain('Prices step by 0.1, sizes by 0.001 ETH, against 0.0001 on Binance, Hyperliquid, and Orderly.')
+  const binance = await read('/binance/BTC')
+  expect(binance).toContain('BTCUSDT is a spot pair, BTC itself against USDT, so it has no funding rate.')
+  expect(binance).not.toContain('perpetual')
+})
+
+test('at 1280×800 the About card shows all of its text and links', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  for (const venue of ['binance', 'hyperliquid', 'dydx', 'orderly']) {
+    await openMarket(page, `/${venue}/BTC?interval=1m`)
+    const about = page.locator('section').filter({ has: page.getByRole('heading', { name: /^About BTC on / }) })
+    await expect(about.getByRole('link')).toHaveCount(6)
+    for (const link of await about.getByRole('link').all()) await expect(link).toBeInViewport({ ratio: 0.95 })
+    expect(
+      await about.evaluate((card) =>
+        [...card.querySelectorAll('p')].every(
+          (paragraph) => paragraph.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom,
+        ),
+      ),
+    ).toBe(true)
+  }
+})
+
 test('the terms describe themselves', async ({ page }) => {
   await page.goto('/terms')
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0)

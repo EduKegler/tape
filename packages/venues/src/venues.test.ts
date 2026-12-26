@@ -7,6 +7,7 @@ import type { Base, MarketKey, VenueId } from '@tape/core/ids'
 import type { MarketSpec } from '@tape/core/market'
 import { recordedFetch, wsFrames } from './fixtures'
 import { toCandle, toLevels, toTrades } from './normalize'
+import { recordedRules, rulesOf } from './rules'
 import { VenueParseError } from './types'
 import { venues } from './index'
 
@@ -259,6 +260,13 @@ describe.each(VENUE_IDS)('%s adapter', (venue) => {
     for (const base of ['BTC', 'ETH', 'SOL'] as Base[])
       expect(await adapter.fetchMarket(base, recordedFetch)).toMatchObject(RULES_IN_RECORDING[venue](base))
     expect(await adapter.fetchMarket('NOTAMARKET' as Base, recordedFetch)).toBeNull()
+  })
+
+  it.skipIf(RECORDED_ON === 'testnet')('publishes the rules a page states before it reads them', async () => {
+    for (const base of ['BTC', 'ETH', 'SOL'] as Base[]) {
+      const spec = await adapter.fetchMarket(base, recordedFetch)
+      expect(recordedRules(venue, base)).toEqual(rulesOf(spec!))
+    }
   })
 
   it('replays the recording into an uncrossed live book', async () => {

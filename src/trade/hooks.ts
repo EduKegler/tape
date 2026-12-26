@@ -93,6 +93,12 @@ function useRef(venue: VenueId): AccountRef | null {
     : null
 }
 
+/** The connected wallet's account on a venue this build trades on, or null. */
+export function useAccountRef(venue: VenueId): AccountRef | null {
+  const ref = useRef(venue)
+  return ref && !TRADING[ref.venue].unavailable(NETWORK, TRADE_CONFIG) ? ref : null
+}
+
 function useSlot(ref: AccountRef | null): SlotState | null {
   return useSyncExternalStore(
     subscribeVault,

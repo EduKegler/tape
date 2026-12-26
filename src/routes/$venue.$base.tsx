@@ -6,6 +6,8 @@ import { INTERVALS, isBase, isVenueId, marketKey } from '@tape/core/ids'
 import type { Base, VenueId } from '@tape/core/ids'
 import { NETWORK, SITE_URL, VENUES } from '#/site'
 import { marketHead, notFoundHead } from '#/seo'
+import { useAccountRef } from '#/trade/hooks'
+import { About } from '#/ui/About'
 import { CandleChart } from '#/ui/CandleChart'
 import { Compare } from '#/ui/Compare'
 import { DepthChart } from '#/ui/DepthChart'
@@ -57,6 +59,7 @@ function Market() {
   const navigate = Route.useNavigate()
   const market = marketKey(venue, base)
   const unlisted = useQuery(marketQuery(venue, base)).data === null
+  const hasAccount = useAccountRef(venue) !== null
   const router = useRouter()
   useEffect(() => {
     // TanStack Router runs head only when a route loads, so a title that depends on a query needs the route invalidated.
@@ -76,7 +79,9 @@ function Market() {
           <div className="rounded-lg lg:col-start-4 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
             <Ticket venue={venue} base={base} group={group} />
           </div>
-          <div className="h-72 lg:col-span-3 lg:col-start-1 lg:row-start-3 lg:h-auto lg:min-h-0">
+          <div
+            className={`h-72 lg:col-span-3 lg:col-start-1 lg:row-start-3 lg:h-auto lg:min-h-0 ${hasAccount ? '' : 'lg:w-56'}`}
+          >
             <Account venue={venue} base={base} />
           </div>
           <div className="h-80 lg:col-start-1 lg:row-start-1 lg:h-auto lg:min-h-0">
@@ -107,6 +112,11 @@ function Market() {
           </div>
           <div className="lg:col-start-4 lg:row-start-3 lg:min-h-0">
             <Compare base={base} current={venue} />
+          </div>
+          <div
+            className={`lg:col-span-3 lg:col-start-1 lg:row-start-3 lg:min-h-0 lg:w-[calc(100%-14.625rem)] lg:justify-self-end ${hasAccount ? 'lg:hidden' : ''}`}
+          >
+            <About venue={venue} base={base} />
           </div>
         </main>
       )}
