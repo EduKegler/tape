@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TIERS, createPace } from './pace'
+import { PHONE_TIERS, TIERS, createPace } from './pace'
 
 const run = (pace: ReturnType<typeof createPace>, gapMs: number, frames: number) => {
   for (let frame = 0; frame < frames; frame++) pace.frame(gapMs)
@@ -29,5 +29,24 @@ describe('the drawing quality', () => {
 
   it('starts low without a graphics card', () => {
     expect(createPace('ANGLE (Google, Vulkan, SwiftShader Device)').tier()).toBe(TIERS.length - 1)
+  })
+
+  it('never gets blurry on a phone', () => {
+    for (const { ratio } of PHONE_TIERS) expect(ratio).toBeGreaterThanOrEqual(1.5)
+  })
+
+  it('does not blame the drawing for pauses on a phone, which come from loading the page', () => {
+    const pace = createPace('Apple GPU', PHONE_TIERS)
+    for (const pause of [813, 2_387, 640, 500]) pace.frame(pause)
+    expect(pace.tier()).toBe(0)
+  })
+
+  it('tries a better tier once more on a phone that runs smoothly again, and stays down when that fails', () => {
+    const pace = createPace('Apple GPU', PHONE_TIERS)
+    run(pace, 40, 23)
+    expect(pace.tier()).toBe(1)
+    expect(run(pace, 16.7, 400)).toBe(0)
+    run(pace, 40, 23)
+    expect(run(pace, 16.7, 1_000)).toBe(1)
   })
 })

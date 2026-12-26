@@ -11,6 +11,8 @@ const ORDER = [1, 0, 3, 2] as const
 /** The parts of the first screen a named bar must keep clear of, measured from the layer's corner. */
 export interface Clearing {
   readonly callout: Box
+  /** Where the rings are while their bars are named. */
+  readonly rings: Box
   readonly title: Box
   readonly lights: Box
 }
@@ -27,9 +29,9 @@ interface Choice {
 }
 
 function isClear(bar: Bar, { layout, clearing, shift, midOf }: Choice): boolean {
-  const { callout, title, lights } = clearing
+  const { callout, rings, title, lights } = clearing
   const at: Point = { x: bar.x, y: bar.y - shift }
-  const rule = layout.phone ? callout.y + callout.height : callout.y
+  const rule = layout.narrow ? callout.y + callout.height : callout.y
   const mid = midOf(bar.index)
   return (
     bar.inside
@@ -38,10 +40,10 @@ function isClear(bar: Bar, { layout, clearing, shift, midOf }: Choice): boolean 
     && at.x > callout.x + 30
     && at.x < layout.wide * 0.92
     && at.y > rule + 14
-    && at.y < layout.hero.y + layout.hero.height * 0.62
+    && at.y < rings.y + rings.height * 0.62
     && !isInside(title, at, 6)
-    && !isInside(lights, at, layout.phone ? 22 : 4)
-    && (layout.phone || !isInside(callout, at, 16))
+    && !isInside(lights, at, layout.narrow ? 22 : 4)
+    && (layout.narrow || !isInside(callout, at, 16))
   )
 }
 

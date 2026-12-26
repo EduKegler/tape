@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from '@tanstack/react-router'
 import { MARK, WORDMARK } from '#/ui/TapeMark'
 import { GapHeading, GapLine } from './Figures'
@@ -8,33 +8,54 @@ import type { Stage } from './machine/stage'
 import { BTC, MarketProvider } from './market'
 import { SAVES_FRAME, SaveFrame, Sound } from './Tools'
 import { Scene } from './Scene'
+import { PHONE, useScreen } from './screen'
 import { Terminal } from './Terminal'
 import { TRADES_ON } from './words'
 import styles from './landing.module.css'
 
-/** The header gets its own order book link once the first one has scrolled away. */
-function usePastFirst(): boolean {
-  const [past, setPast] = useState(false)
+const Readout = lazy(() => import('./Readout'))
+
+/** Only an address with ?fps loads the readout. */
+function useAsksForReadout(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(location.search).has('fps'),
+    () => false,
+  )
+}
+
+type Place = 'first' | 'rings' | 'past'
+
+/** The header gets its own order book link once the first one has scrolled away. On a phone the rings come in between, alone. */
+function usePlace(): Place {
+  const isPhone = useScreen(PHONE)
+  const [place, setPlace] = useState<Place>('first')
   useEffect(() => {
-    const look = () => setPast(scrollY > innerHeight * 0.4)
+    const look = () => {
+      const screens = scrollY / innerHeight
+      setPlace(screens <= 0.4 ? 'first' : isPhone && screens < 1.1 ? 'rings' : 'past')
+    }
     look()
     addEventListener('scroll', look, { passive: true })
     return () => removeEventListener('scroll', look)
-  }, [])
-  return past
+  }, [isPhone])
+  return place
 }
 
 function PageHeader({ stage }: { readonly stage: Stage | null }) {
-  const past = usePastFirst()
+  const place = usePlace()
+  const past = place === 'past'
+  // On a phone the first screen has the logo and nothing else up here.
+  const offersSound = useScreen(PHONE) === false || place !== 'first'
   return (
-    <header className={styles.header} data-past={past || undefined}>
+    <header className={styles.header} data-place={place}>
       <Link to="/$venue/$base" params={{ venue: 'hyperliquid', base: BTC }} className={styles.brand}>
         <svg role="img" aria-label="Tape" viewBox="0 0 95 32">
           <path fill="currentColor" d={`${MARK}${WORDMARK}`} />
         </svg>
       </Link>
       <div className={styles.tools}>
-        {stage && <Sound isTucked={past} />}
+        {stage && <Sound isTucked={past || !offersSound} />}
         {stage && SAVES_FRAME && !past && <SaveFrame stage={stage} />}
         {past && <OpenBook />}
       </div>
@@ -44,12 +65,18 @@ function PageHeader({ stage }: { readonly stage: Stage | null }) {
 
 function Page() {
   const [stage, setStage] = useState<Stage | null>(null)
+  const asksForReadout = useAsksForReadout()
   return (
     <div className={styles.page}>
       <a className={styles.skip} href="#venues">
         Skip to the four venues
       </a>
       <PageHeader stage={stage} />
+      {asksForReadout && (
+        <Suspense>
+          <Readout stage={stage} />
+        </Suspense>
+      )}
       <main>
         <Scene stage={stage} onStage={setStage} />
         <section className={styles.gap}>
@@ -57,9 +84,13 @@ function Page() {
             <GapHeading />
             <p>
               <GapLine />
-              The gap is the highest mid price minus the lowest. A mid price is halfway between a venue&apos;s best bid
-              and best ask. Binance is spot, priced in USDT. The other three are perps. They follow the same coin, so a
-              gap is normal. Actual fills depend on bids, asks and available size. It isn&apos;t free money.
+              The gap is the highest mid price minus the lowest.{' '}
+              <span className={styles.wide}>
+                A mid price is halfway between a venue&apos;s best bid and best ask. Binance is spot, priced in USDT.
+                The other three are perps. They follow the same coin, so a gap is normal. Actual fills depend on bids,
+                asks and available size.
+              </span>{' '}
+              It isn&apos;t free money.
             </p>
           </div>
           <GapChart />
@@ -68,9 +99,12 @@ function Page() {
           <div className={styles.row}>
             <h2>One book at a time.</h2>
             <p>
-              Tape opens one order book and keeps the best bid and ask of all four venues next to it. On {TRADES_ON} you
-              can trade: a trading key made in your browser signs each order, and the order goes straight to the venue.
-              Your wallet approves that key first. Tape never holds your funds and never sees your wallet&apos;s key.
+              <span className={styles.wide}>
+                Tape opens one order book and keeps the best bid and ask of all four venues next to it.
+              </span>{' '}
+              On {TRADES_ON} you can trade: a trading key made in your browser signs each order, and the order goes
+              straight to the venue. Your wallet approves that key first. Tape never holds your funds and never sees
+              your wallet&apos;s key.
             </p>
           </div>
           <Terminal />

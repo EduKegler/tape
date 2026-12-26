@@ -3,8 +3,6 @@ import { report } from '#/analytics/track'
 import { Button } from '#/ui/primitives/Button'
 import type { Stage } from './machine/stage'
 import { RECORDED_AT, useMarket } from './market'
-import { createClicks } from './sound'
-import type { Clicks } from './sound'
 import styles from './landing.module.css'
 
 /** Off unless a build asks for it: Binance's terms for its market data don't clearly allow a saved picture of it. */
@@ -13,24 +11,27 @@ export const SAVES_FRAME = import.meta.env.VITE_LANDING_SAVE === 'true'
 /** Past the first screen it leaves the header, unless it is on and may need to be stopped. */
 export function Sound({ isTucked }: { readonly isTucked: boolean }) {
   const market = useMarket()
-  const [clicks, setClicks] = useState<Clicks | null>(null)
+  const [audio, setAudio] = useState<AudioContext | null>(null)
   useEffect(() => {
-    if (!clicks) return undefined
-    const stop = market.onTrades(clicks.play)
-    return () => {
-      stop()
-      clicks.close()
+    if (!audio) return undefined
+    let stop = () => {}
+    let isGone = false
+    const listen = async () => {
+      const { createClicks } = await import('./sound')
+      if (!isGone) stop = market.onTrades(createClicks(audio))
     }
-  }, [market, clicks])
-  if (isTucked && !clicks) return null
+    listen().catch((error: unknown) => report(error, 'landing', true))
+    return () => {
+      isGone = true
+      stop()
+      void audio.close()
+    }
+  }, [market, audio])
+  if (isTucked && !audio) return null
   // Browsers allow sound only from a press, so the audio context starts in this handler.
   return (
-    <Button
-      look="link"
-      className={styles.tool}
-      onClick={() => setClicks(clicks ? null : createClicks(new AudioContext()))}
-    >
-      {clicks ? 'Mute the trades' : 'Hear the trades'}
+    <Button look="link" className={styles.tool} onClick={() => setAudio(audio ? null : new AudioContext())}>
+      {audio ? 'Mute the trades' : 'Hear the trades'}
     </Button>
   )
 }

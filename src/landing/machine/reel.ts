@@ -17,7 +17,7 @@ import {
 import type { Point, Pose } from './geometry'
 import { createAttributes, createProgram, createSighting, rendererOf } from './gl'
 import type { Program } from './gl'
-import { TIERS } from './pace'
+import type { Tier } from './pace'
 import { random } from './random'
 import { BAND_VERTEX, BAR_VERTEX, SOLID_FRAGMENT, SPARK_FRAGMENT, SPARK_VERTEX, TRADE_VERTEX } from './shaders'
 
@@ -147,8 +147,9 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
   let width = 1
   let height = 1
   let ratio = 1
-  let tier = TIERS[0]!
+  let tier: Tier = { ratio: 1, step: 1, wait: 0 }
   let lastDraw = -Infinity
+  let draws = 0
   let flatHeight = 1.9
   let clock = startedAt
 
@@ -159,8 +160,11 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     ratio = Math.min(devicePixelRatio || 1, tier.ratio)
     width = canvas.clientWidth || 1
     height = canvas.clientHeight || 1
-    canvas.width = Math.round(width * ratio)
-    canvas.height = Math.round(height * ratio)
+    const across = Math.round(width * ratio)
+    const down = Math.round(height * ratio)
+    // Setting the size clears the canvas even when it is the same, and a phone asks each time its bars slide.
+    if (canvas.width !== across) canvas.width = across
+    if (canvas.height !== down) canvas.height = down
     const scale = 1 / Math.tan(FOV / 2)
     projection.fill(0)
     projection[0] = (scale * height) / width
@@ -369,16 +373,16 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     return seen
   }
 
-  resize()
   return {
     renderer: rendererOf(gl),
     resize,
+    draws: () => draws,
     update,
     project,
     barAt,
     seenBars,
-    setTier(next: number) {
-      tier = TIERS[next] ?? tier
+    setTier(next: Tier) {
+      tier = next
       resize()
     },
     setFlatHeight(value: number) {
@@ -444,6 +448,7 @@ export function createReel(canvas: HTMLCanvasElement, books: Books, startedAt: n
     draw(now: number) {
       if (now - lastDraw < tier.wait) return
       lastDraw = now
+      draws++
       clock = now
       gl.viewport(0, 0, canvas.width, canvas.height)
       drawBooks(false)

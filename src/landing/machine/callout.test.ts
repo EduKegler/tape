@@ -10,11 +10,14 @@ const layout = {
   wide: 1440,
   high: 900,
   held: 900,
+  narrow: false,
   phone: false,
   pinned: true,
+  anchored: false,
   scene: stretch,
   layers: { first: stretch, apart: stretch, across: stretch },
   hero: box(600, 80, 760, 700),
+  play: nowhere,
   rings: [],
   strips: nowhere,
 }
@@ -34,7 +37,12 @@ const barOf = (index: number, change: Partial<SeenBar> = {}): SeenBar => ({
 const choose = (seen: readonly SeenBar[], { now = 0, lit = null as number | null, usd = 9_000 } = {}) => ({
   seen,
   layout,
-  clearing: { callout: box(50, 80, 300, 120), title: box(50, 300, 700, 260), lights: box(1100, 700, 260, 150) },
+  clearing: {
+    callout: box(50, 80, 300, 120),
+    rings: layout.hero,
+    title: box(50, 300, 700, 260),
+    lights: box(1100, 700, 260, 150),
+  },
   shift: 0,
   lit,
   now,
