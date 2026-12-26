@@ -10,6 +10,7 @@ const frame = (askPx: readonly number[]): DepthFrame => ({
   version: 1,
   status: 'live',
   liveAt: 0,
+  readAt: 0,
   bids: { px: new Float64Array([100, 99, 98]), cum: new Float64Array([1, 3, 6]) },
   asks: { px: new Float64Array(askPx), cum: new Float64Array([2, 5, 9].slice(0, askPx.length)) },
   mid: 100.5,

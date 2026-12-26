@@ -41,6 +41,7 @@ function view(venue: VenueId, bid: number, ask: number, status: 'live' | 'stale'
     candles: new Map(),
     status,
     liveAt: 0,
+    bookReadAt: 0,
   }
 }
 

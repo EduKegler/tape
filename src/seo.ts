@@ -69,6 +69,18 @@ export function termsHead(network: Network, site: string | undefined) {
   })
 }
 
+/** Hidden while it is under review, so it asks engines to skip it on mainnet too. */
+export function landingHead(network: Network, site: string | undefined, tradesOn: string) {
+  const { meta, links } = pageHead({
+    title: titled('Compare BTC on four venues, live', network),
+    description: `Compare BTC, ETH and SOL on Binance, Hyperliquid, dYdX and Orderly, live. Open one order book at a time. Trade on ${tradesOn} with orders signed in your browser.`,
+    path: '/landing',
+    network,
+    site,
+  })
+  return { meta: [...meta.filter((tag) => tag.name !== 'robots'), { name: 'robots', content: 'noindex' }], links }
+}
+
 export function historyHead(network: Network) {
   return { meta: [{ title: titled('History', network) }, { name: 'robots', content: 'noindex' }] }
 }

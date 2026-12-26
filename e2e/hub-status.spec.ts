@@ -1,25 +1,13 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import type { VenueId } from '@tape/core/ids'
 import { RECORDED_AT } from './replay/clock'
-import { CONTROL } from './replay/control'
-import type { Command } from './replay/control'
-import { expect, expectAccessible, openMarket, panel, test } from './fixtures'
+import { expect, expectAccessible, openMarket, panel, send, test } from './fixtures'
 import { LIVE_REGION } from './live'
 
 const LIFT_GAP_MS = 2_000
 
 const footer = (page: Page) => page.getByRole('contentinfo')
 const spread = (page: Page) => panel(page, 'Order book').getByText(/^Spread .* bps$/)
-
-const send = (page: Page, command: Command) =>
-  page.evaluate(
-    ({ control, message }) => {
-      const channel = new BroadcastChannel(control)
-      channel.postMessage(message)
-      channel.close()
-    },
-    { control: CONTROL, message: command },
-  )
 
 const swallowPageHide = () =>
   window.addEventListener('pagehide', (event) => event.stopImmediatePropagation(), { capture: true })

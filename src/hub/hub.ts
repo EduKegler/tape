@@ -73,6 +73,7 @@ interface MarketState {
   readonly candles: Map<Interval, readonly Candle[]>
   version: number
   readonly liveAt: Record<StreamChannel, number | null>
+  bookReadAt: number | null
 }
 
 interface TabState {
@@ -131,6 +132,7 @@ export function createHub(deps: HubDeps): Hub {
         candles: new Map(),
         version: 0,
         liveAt: { book: null, trades: null, candle: null },
+        bookReadAt: null,
       }
       markets.set(key, state)
     }
@@ -162,6 +164,7 @@ export function createHub(deps: HubDeps): Hub {
               candles: state.candles,
               status: statusOf(state, channel),
               liveAt: state.liveAt[channel],
+              bookReadAt: state.bookReadAt,
             } satisfies MarketView,
           ]
         : []
@@ -248,6 +251,7 @@ export function createHub(deps: HubDeps): Hub {
     const before = state.sync.phase
     const step = stepBook(venueState.adapter.book.protocol, state.sync, input)
     state.sync = step.sync
+    if (step.changed) state.bookReadAt = deps.now()
     if (step.changed || step.sync.phase !== before) touch(state)
     if (step.effect.kind === 'fetch-snapshot') fetchSnapshot(state, step.effect.epoch)
     if (step.effect.kind === 'resubscribe')

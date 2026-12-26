@@ -12,6 +12,7 @@ const frame = (version: number, bidPx: readonly number[], askCum: readonly numbe
   version,
   status: 'live',
   liveAt: Date.now(),
+  readAt: Date.now(),
   bids: { px: new Float64Array(bidPx), cum: new Float64Array([1, 3, 6]) },
   asks: { px: new Float64Array([101, 102, 104]), cum: new Float64Array(askCum) },
   mid: 100.5,
