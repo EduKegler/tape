@@ -36,3 +36,9 @@ test('each sitemap URL answers itself, and the default interval redirects to it'
   const target = new URL(withDefault.headers().location ?? '', baseURL)
   expect(`${target.pathname}${target.search}`).toBe('/hyperliquid/BTC')
 })
+
+test('the terms describe themselves', async ({ page }) => {
+  await page.goto('/terms')
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(0)
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Terms · Tape')
+})

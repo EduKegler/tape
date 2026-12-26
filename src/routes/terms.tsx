@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { NETWORK } from '#/site'
+import { termsHead } from '#/seo'
+import { NETWORK, SITE_URL } from '#/site'
 import { TRADE_CONFIG } from '#/trade/config'
 import { Brand } from '#/ui/Header'
 import { StatusBar } from '#/ui/StatusBar'
@@ -7,7 +8,7 @@ import { TextLink } from '#/ui/primitives/TextLink'
 import { WalletButton } from '#/wallet/Wallet'
 
 export const Route = createFileRoute('/terms')({
-  head: () => ({ meta: [{ title: `Terms · Tape${NETWORK === 'testnet' ? ' testnet' : ''}` }] }),
+  head: () => termsHead(NETWORK, SITE_URL),
   component: TermsRoute,
 })
 
