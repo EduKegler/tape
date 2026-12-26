@@ -27,7 +27,7 @@ import phoneStill from './still.phone.webp'
 const ABOUT: Record<VenueId, { readonly kind: string; readonly feed: string }> = {
   binance: {
     kind: 'Spot, priced in USDT.',
-    feed: 'The book starts from up to 1,000 price levels a side.',
+    feed: 'Tape loads up to 1,000 price levels a side to start.',
   },
   hyperliquid: {
     kind: 'Perps with USDC collateral.',

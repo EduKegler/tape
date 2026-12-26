@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from '@tanstack/react-router'
+import { TRADE_CONFIG } from '#/trade/config'
 import { MARK, WORDMARK } from '#/ui/TapeMark'
 import { GapHeading, GapLine } from './Figures'
 import { GapChart } from './GapChart'
@@ -14,6 +15,7 @@ import { TRADES_ON } from './words'
 import styles from './landing.module.css'
 
 const Readout = lazy(() => import('./Readout'))
+const { builder } = TRADE_CONFIG.hyperliquid
 
 /** Only an address with ?fps loads the readout. */
 function useAsksForReadout(): boolean {
@@ -86,11 +88,11 @@ function Page() {
               <GapLine />
               The gap is the highest mid price minus the lowest.{' '}
               <span className={styles.wide}>
-                A mid price is halfway between a venue&apos;s best bid and best ask. Binance is spot, priced in USDT.
-                The other three are perps. They follow the same coin, so a gap is normal. Actual fills depend on bids,
-                asks and available size.
+                A mid price is halfway between a venue&apos;s best bid and best ask.
               </span>{' '}
-              It isn&apos;t free money.
+              Binance is spot, priced in USDT. The other three are perps. A gap between them is normal.{' '}
+              <span className={styles.wide}>Actual fills depend on bids, asks and available size.</span> It isn&apos;t
+              free money.
             </p>
           </div>
           <GapChart />
@@ -105,6 +107,16 @@ function Page() {
               On {TRADES_ON} you can trade: a trading key made in your browser signs each order, and the order goes
               straight to the venue. Your wallet approves that key first. Tape never holds your funds and never sees
               your wallet&apos;s key.
+              {builder && (
+                <>
+                  {' '}
+                  Tape charges a {builder.f / 10}&nbsp;bp ({builder.f / 1000}%){' '}
+                  <Link to="/terms" className={styles.inText}>
+                    builder fee
+                  </Link>{' '}
+                  on the value of each Hyperliquid fill.
+                </>
+              )}
             </p>
           </div>
           <Terminal />

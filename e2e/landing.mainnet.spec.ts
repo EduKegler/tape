@@ -112,6 +112,25 @@ test('the terminal shows live panels that only lead to the order book', async ({
   await expect(page.getByRole('heading', { level: 1, name: 'BTC order book on Hyperliquid' })).toBeAttached()
 })
 
+/** The words a reader sees in the paragraph that has this text, without the parts one screen hides. */
+const readsAs = async (page: Page, words: string) =>
+  (await page.locator('main p', { hasText: words }).last().innerText()).replace(/\s+/g, ' ')
+
+const FEE = 'Tape charges a 1 bp (0.01%) builder fee on the value of each Hyperliquid fill.'
+
+test('the page says what kind of venue each one is, and what a fill costs', async ({ page }) => {
+  await page.goto('/landing')
+  expect(await readsAs(page, 'The gap is the highest')).toContain(
+    'The gap is the highest mid price minus the lowest. '
+      + "A mid price is halfway between a venue's best bid and best ask. "
+      + 'Binance is spot, priced in USDT. The other three are perps. A gap between them is normal. '
+      + "Actual fills depend on bids, asks and available size. It isn't free money.",
+  )
+  expect(await readsAs(page, 'On Hyperliquid you can trade')).toContain(`never sees your wallet's key. ${FEE}`)
+  await page.getByRole('link', { name: 'builder fee' }).click()
+  await expect(page).toHaveURL(/\/terms$/)
+})
+
 test('a venue stays lit until it is let go', async ({ page }) => {
   await openRings(page)
   const venue = page.getByRole('button', { name: /^Hyperliquid/ })
@@ -378,6 +397,16 @@ test.describe('on a phone', () => {
     for (const { width, height } of sizes) expect(Math.min(width, height)).toBeGreaterThanOrEqual(44)
     await links.nth(3).click()
     await expect(page).toHaveURL(/\/hyperliquid\/BTC$/)
+  })
+
+  test('the shorter text still says which venue is spot, and what a fill costs', async ({ page }) => {
+    await page.goto('/landing')
+    expect(await readsAs(page, 'The gap is the highest')).toContain(
+      'The gap is the highest mid price minus the lowest. '
+        + 'Binance is spot, priced in USDT. The other three are perps. A gap between them is normal. '
+        + "It isn't free money.",
+    )
+    expect(await readsAs(page, 'On Hyperliquid you can trade')).toContain(`never sees your wallet's key. ${FEE}`)
   })
 
   test('the order book is a picture, and its panels and the sound are never loaded', async ({ page }) => {

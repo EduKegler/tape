@@ -413,6 +413,12 @@ button.light[aria-pressed='true'] {
   padding: 6px 0;
 }
 
+.inText {
+  color: var(--level1);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.22em;
+}
+
 /* The canvas is fixed to the screen, so what follows the scene has to be stacked over it. */
 .scene ~ section {
   position: relative;
