@@ -122,7 +122,7 @@ export const AppEvent = z.discriminatedUnion('event', [
     type: z.string().max(100),
     value: z.string().max(500),
     handled: z.boolean(),
-    source: z.enum(['window', 'promise', 'router', 'trade', 'hub']),
+    source: z.enum(['window', 'promise', 'router', 'trade', 'hub', 'landing']),
     frames: z.array(frame).min(1).max(20),
   }),
 ])

@@ -2,7 +2,7 @@ import type { VenueId } from '@tape/core/ids'
 import { shallow } from '@tanstack/react-store'
 import { RECORDED_AT, useReading } from './market'
 import { midOf } from './readings'
-import { gapWords, money, venueState } from './words'
+import { gapWords, kindOf, money, nameOf, venueState } from './words'
 import type { Words } from './words'
 import styles from './landing.module.css'
 
@@ -56,5 +56,38 @@ export function GapLine() {
       {measure && `${measure}. `}
       {from} <State words={state} />
     </span>
+  )
+}
+
+export const PlainState = () => <State words={useGapWords().state} />
+
+export function GapTag() {
+  const { apart, measure } = useGapWords()
+  return (
+    <>
+      <b className="num">{measure && apart}</b>
+      <span>{measure}</span>
+    </>
+  )
+}
+
+/** The decimals each venue quotes BTC in. */
+const DECIMALS: Readonly<Record<VenueId, number>> = { binance: 2, hyperliquid: 0, dydx: 0, orderly: 1 }
+
+export function BestPrice({ side }: { readonly side: 'bid' | 'ask' }) {
+  const { price, venue } = useReading((reading) => {
+    const best = reading[side]
+    return best
+      ? { price: money(best.price, DECIMALS[best.venue]), venue: `on ${nameOf(best.venue)} ${kindOf(best.venue)}` }
+      : { price: 'No live price', venue: '' }
+  }, shallow)
+  return (
+    <div>
+      <dt>{side === 'bid' ? 'Highest bid' : 'Lowest ask'}</dt>
+      <dd data-side={side}>
+        <span className="num">{price}</span>
+        <small>{venue}</small>
+      </dd>
+    </div>
   )
 }

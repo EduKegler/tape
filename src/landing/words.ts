@@ -12,6 +12,8 @@ function listed(names: readonly string[]): string {
 
 export const TRADES_ON = listed(VENUE_IDS.filter(sendsOrders).map(nameOf))
 
+export const kindOf = (venue: VenueId): string => (venue === 'binance' ? 'spot' : 'perps')
+
 export const money = (value: number, decimals = 0): string =>
   value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
 
@@ -43,6 +45,33 @@ export function venueState(reading: VenueReading, recordedAt: number): Words & {
       return { text: `Last update ${utcSecond(reading.quote.at)}`, short: 'Old', tone: 'warn' }
     case 'missing':
       return { text: 'No live price', short: 'Not live', tone: 'warn' }
+  }
+}
+
+const compactUsd = (usd: number): string =>
+  usd >= 1e6 ? `$${(usd / 1e6).toFixed(1)}m` : usd >= 1e3 ? `$${Math.round(usd / 1e3)}k` : `$${Math.round(usd)}`
+
+export interface BarWords {
+  readonly money: string
+  readonly where: string
+  /** Says when the bar was read, for one that is not live. */
+  readonly when: string
+}
+
+interface BarFacts {
+  readonly venue: VenueId
+  readonly price: number
+  readonly usd: number
+  readonly isBid: boolean
+  readonly reading: VenueReading
+  readonly recordedAt: number
+}
+
+export function barWords({ venue, price, usd, isBid, reading, recordedAt }: BarFacts): BarWords {
+  return {
+    money: compactUsd(usd),
+    where: `${isBid ? 'bid' : 'offered'} at ${money(price)} on ${nameOf(venue)}`,
+    when: venueState(reading, recordedAt).short,
   }
 }
 

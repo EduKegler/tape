@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSelector } from '@tanstack/react-store'
 import { createStore } from '@tanstack/store'
@@ -7,6 +7,7 @@ import { VENUE_IDS, marketKey, toBase } from '@tape/core/ids'
 import type { VenueId } from '@tape/core/ids'
 import { fromKeys } from '@tape/core/record'
 import { useFrameEffect } from '#/client/hooks'
+import type { DepthFrame, TradeRow } from '#/core/topics'
 import { VENUES } from '#/site'
 import { reducedMotion } from '#/wallet/motion'
 import { createReader, midOf, recordedReading } from './readings'
@@ -29,8 +30,20 @@ export interface Point {
   readonly mids: Mids
 }
 
-interface Market {
+interface VenueTrade {
+  readonly venue: VenueId
+  readonly price: number
+  readonly usd: number
+  readonly isBuy: boolean
+}
+
+export interface Market {
   readonly reading: Store<Reading>
+  /** The venue's last whole book. */
+  readonly depth: (venue: VenueId) => DepthFrame | undefined
+  readonly keepDepth: (venue: VenueId, frame: DepthFrame) => void
+  readonly tellTrades: (trades: readonly VenueTrade[]) => void
+  readonly onTrades: (listener: (trades: readonly VenueTrade[]) => void) => () => void
   readonly history: () => readonly Point[]
   readonly reader: Reader
   readonly read: () => void
@@ -56,9 +69,18 @@ function createMarket(): Market {
     const quotes = quotesOf(tops, 0)
     return { at: RECORDED_AT + index * recording.everyMs, mids: fromKeys(VENUE_IDS, (venue) => midOf(quotes[venue])) }
   })
+  const depths = new Map<VenueId, DepthFrame>()
+  const listeners = new Set<(trades: readonly VenueTrade[]) => void>()
   return {
     reading,
     reader,
+    depth: (venue) => depths.get(venue),
+    keepDepth: (venue, frame) => depths.set(venue, frame),
+    tellTrades: (trades) => listeners.forEach((listener) => listener(trades)),
+    onTrades(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
     history: () => history,
     read() {
       const now = Date.now()
@@ -88,15 +110,46 @@ export function useReading<T>(select: (reading: Reading) => T, compare?: (left: 
   return useSelector(useMarket().reading, select, compare ? { compare } : undefined)
 }
 
-function Quotes({ venue, reader }: { readonly venue: VenueId; readonly reader: Reader }) {
-  useFrameEffect({ kind: 'depth', market: marketKey(venue, BTC) }, ({ status, readAt, bids, asks }) => {
+function Quotes({ venue, market }: { readonly venue: VenueId; readonly market: Market }) {
+  const { reader, keepDepth } = market
+  useFrameEffect({ kind: 'depth', market: marketKey(venue, BTC) }, (frame) => {
+    const { status, readAt, bids, asks } = frame
     const bid = bids.px[0]
     const ask = asks.px[0]
     if (status !== 'live') reader.disconnect(venue)
-    else if (readAt !== null && bid !== undefined && ask !== undefined) reader.push(venue, { at: readAt, bid, ask })
+    else if (readAt !== null && bid !== undefined && ask !== undefined) {
+      keepDepth(venue, frame)
+      reader.push(venue, { at: readAt, bid, ask })
+    }
   })
   return null
 }
+
+const plain = (decimal: string) => Number(decimal.replaceAll(',', ''))
+
+function VenueTrades({ venue }: { readonly venue: VenueId }) {
+  const market = useMarket()
+  const known = useRef<ReadonlySet<string> | null>(null)
+  useFrameEffect({ kind: 'trades', market: marketKey(venue, BTC) }, ({ rows }) => {
+    // The first frame is the venue's history.
+    const isNew = (row: TradeRow) => known.current?.has(row.id) === false
+    const fresh = rows.filter(isNew)
+    known.current = new Set(rows.map((row) => row.id))
+    if (fresh.length === 0 || document.hidden || market.reading.get().source !== 'live') return
+    market.tellTrades(
+      fresh.map(({ px, qty, side }) => ({
+        venue,
+        price: plain(px),
+        usd: plain(px) * plain(qty),
+        isBuy: side === 'buy',
+      })),
+    )
+  })
+  return null
+}
+
+/** Trades cost four more streams, so only a page that shows them asks. */
+export const TradeFeed = () => VENUE_IDS.map((venue) => <VenueTrades key={venue} venue={venue} />)
 
 export function MarketProvider({ children }: { readonly children: ReactNode }) {
   const [market] = useState(createMarket)
@@ -120,7 +173,7 @@ export function MarketProvider({ children }: { readonly children: ReactNode }) {
   return (
     <MarketContext value={market}>
       {VENUE_IDS.map((venue) => (
-        <Quotes key={venue} venue={venue} reader={market.reader} />
+        <Quotes key={venue} venue={venue} market={market} />
       ))}
       {children}
     </MarketContext>

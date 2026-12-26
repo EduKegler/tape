@@ -1,3 +1,11 @@
+/* Inter with its optical size axis: large headings get the tighter display cut. Only this page loads it. */
+@font-face {
+  font-family: 'Inter Display';
+  src: url('@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 html:has(.page) {
   background: #000;
 }
@@ -9,6 +17,7 @@ html:has(.page) {
   overflow-x: clip;
   background: #000;
   color: var(--level2);
+  font-family: 'Inter Display', var(--font-sans);
   font-size: 17px;
   line-height: 1.5;
 }
@@ -34,6 +43,14 @@ html:has(.page) {
   font-size: clamp(44px, 7.2vw, 118px);
   line-height: 0.95;
   letter-spacing: -0.05em;
+}
+
+[data-side='bid'] {
+  color: var(--bid);
+}
+
+[data-side='ask'] {
+  color: var(--ask);
 }
 
 [data-tone='live'] {
@@ -177,9 +194,17 @@ html:has(.page) {
   z-index: 2;
 }
 
-.means {
+.callout {
+  align-self: flex-start;
   width: clamp(290px, 27vw, 400px);
   padding-top: 14px;
+}
+
+.bar {
+  display: none;
+}
+
+.means {
   color: var(--level1);
   font-size: clamp(20px, 1.75vw, 25px);
   font-weight: 600;
@@ -188,10 +213,8 @@ html:has(.page) {
   text-wrap: balance;
 }
 
-.first .stillNote {
-  position: absolute;
-  top: 88px;
-  right: var(--gutter);
+.stillNote {
+  margin-top: 8px;
   font-size: 14px;
 }
 
@@ -203,12 +226,26 @@ html:has(.page) {
   font-size: 15px;
 }
 
-.lights li {
+.light {
   display: grid;
   grid-template-columns: 1fr auto 4.6em;
   align-items: center;
   gap: 12px;
+  width: calc(100% + 20px);
   min-height: 32px;
+  margin: 0 -10px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--level2);
+}
+
+button.light:is(:hover, [aria-pressed='true']) {
+  background: #ffffff1c;
+  color: var(--level1);
+}
+
+button.light[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px #ffffff80;
 }
 
 .lights :global(.num) {
@@ -448,6 +485,7 @@ html:has(.page) {
 }
 
 .panels > * {
+  font-family: var(--font-sans);
   min-width: 0;
   min-height: 0;
 }
@@ -501,6 +539,337 @@ html:has(.page) {
 
 .noScript {
   display: none;
+}
+
+/* What only the drawn scene has. Until it runs, and without WebGL or JavaScript, the still picture stands in. */
+.scene:not([data-stage]) :is(.stage, .grab, .hero, .ring, .across, .overlays, .hint) {
+  display: none;
+}
+
+.scene[data-stage] :is(.still, .stillNote) {
+  display: none;
+}
+
+.hold {
+  position: relative;
+  overflow: clip;
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+}
+
+.grab {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.grab[data-held] {
+  cursor: grabbing;
+}
+
+.scene[data-stage] .layer {
+  min-height: 100vh;
+  min-height: 100svh;
+  pointer-events: none;
+}
+
+.scene[data-stage] :is(.lights, .actions, .what, .gapNow, .means, .card, .best, .how) {
+  pointer-events: auto;
+}
+
+.scene[data-pinned] .hold {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+}
+
+.scene[data-pinned] .layer {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+.scene[data-pinned] .layer:not([data-on]) * {
+  pointer-events: none;
+}
+
+.first .hero {
+  position: absolute;
+  inset: 9% 5% 13% 42%;
+}
+
+.scene[data-stage] .bar {
+  display: block;
+  min-height: 4em;
+  margin-top: 14px;
+  line-height: 1.3;
+}
+
+.bar b {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--level1);
+  font-size: clamp(34px, 3.3vw, 48px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.hint {
+  margin-top: 8px;
+  color: var(--level3);
+  font-size: 14px;
+}
+
+.coarse {
+  display: none;
+}
+
+.scene[data-stage] .apart {
+  padding-bottom: 32px;
+}
+
+.scene[data-stage] .venues {
+  flex: 1;
+  min-height: 0;
+  margin-top: 0;
+}
+
+.scene[data-stage] .venues li {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ring {
+  flex: 1;
+  min-height: 150px;
+}
+
+.scene[data-stage] .card {
+  min-height: 206px;
+}
+
+.scene[data-stage] .across {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0 72px;
+}
+
+.across h2 {
+  grid-column: 1 / -1;
+}
+
+.best {
+  display: flex;
+  gap: 64px;
+  margin-top: 22px;
+}
+
+.best dt {
+  font-size: 16px;
+}
+
+.best dd {
+  font-size: min(4.6vw, 8vh, 72px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+.best small {
+  display: block;
+  margin-top: 4px;
+  color: var(--level2);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.how {
+  max-width: 44ch;
+  font-size: 16px;
+}
+
+.strips {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 100%;
+  min-height: 260px;
+  padding: 46px 0 22px 120px;
+}
+
+.stripSlot {
+  height: 100%;
+}
+
+.strips li {
+  position: absolute;
+  left: 0;
+  color: var(--level1);
+  font-size: 16px;
+  font-weight: 500;
+  transform: translateY(-50%);
+}
+
+.strips li:nth-child(2) {
+  color: var(--mint);
+}
+
+.strips .long {
+  display: none;
+}
+
+.strips .short {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.mark {
+  position: absolute;
+  top: 30px;
+  bottom: -4px;
+  left: 0;
+  width: 1px;
+  background: currentColor;
+  opacity: 0;
+}
+
+.mark span {
+  position: absolute;
+  bottom: 0;
+  left: 9px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mark[data-left] span {
+  right: 9px;
+  left: auto;
+}
+
+.overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.overlays > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+}
+
+.tag {
+  color: var(--level1);
+  font-size: clamp(15px, 1.5vw, 22px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tag[data-venue='hyperliquid'] {
+  color: var(--mint);
+}
+
+.tag :global(.num) {
+  display: block;
+  font-size: 1.05em;
+}
+
+.overlays .gapTag {
+  top: auto;
+  right: var(--gutter);
+  bottom: 4.2vh;
+  left: auto;
+  color: var(--level1);
+  font-weight: 600;
+  text-align: right;
+}
+
+.gapTag b {
+  display: block;
+  width: min-content;
+  margin-left: auto;
+  font-size: min(9.5vw, 14.5vh);
+  font-weight: 600;
+  line-height: 0.86;
+  letter-spacing: -0.055em;
+}
+
+.gapTag span {
+  display: block;
+  margin-top: 0.6em;
+  font-size: clamp(15px, 1.5vw, 22px);
+  letter-spacing: -0.02em;
+}
+
+.dial {
+  color: var(--level2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.leader {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.leader path {
+  fill: none;
+  stroke: var(--level1);
+  stroke-width: 1.5;
+}
+
+.leader circle {
+  fill: #000;
+  stroke: var(--level1);
+  stroke-width: 2;
+}
+
+.tip {
+  padding: 9px 12px 10px;
+  border-radius: 6px;
+  background: var(--level1);
+  color: #000;
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.tip b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+  .fine {
+    display: none;
+  }
+
+  .coarse {
+    display: inline;
+  }
 }
 
 @media (scripting: none) {
@@ -564,37 +933,43 @@ html:has(.page) {
     object-position: 64% 0;
   }
 
-  .means {
+  .callout {
     width: 100%;
     padding: 0 0 9px;
+  }
+
+  .means {
     font-size: 18.5px;
   }
 
-  .first .stillNote {
-    left: var(--gutter);
-    right: auto;
+  .stillNote {
     font-size: 13px;
   }
 
   .first .lights {
     position: relative;
     inset: auto;
-    display: grid;
-    grid-template-columns: repeat(4, auto);
-    justify-content: space-between;
     width: auto;
     margin-top: auto;
     font-size: 13px;
+  }
+
+  .lights ul {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+  }
+
+  .light {
+    display: block;
+    width: auto;
+    min-height: 46px;
+    margin: 0 -6px;
+    padding: 4px 6px;
     line-height: 1.35;
   }
 
-  .lights li {
-    display: block;
-    min-height: 46px;
-    padding: 4px 0;
-  }
-
-  .lights li > span {
+  .light > span {
     display: block;
   }
 
@@ -727,8 +1102,200 @@ html:has(.page) {
   }
 }
 
+@media (max-width: 900px) {
+  .scene[data-stage] .first .hero {
+    position: relative;
+    inset: auto;
+    flex: 1;
+    min-height: 168px;
+  }
+
+  .scene[data-stage] .lights {
+    margin-top: 0;
+  }
+
+  .scene[data-stage] .first > .hero {
+    order: 1;
+  }
+
+  .scene[data-stage] .first > .lights {
+    order: 2;
+  }
+
+  .scene[data-stage] .first > h1 {
+    order: 3;
+  }
+
+  .scene[data-stage] .first > .lead {
+    order: 4;
+  }
+
+  .scene[data-stage] .bar {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-height: 26px;
+    margin-top: 3px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .bar b {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: -0.03em;
+  }
+
+  .hint {
+    position: absolute;
+    bottom: calc(100% + 2px);
+    left: 50%;
+    margin: 0;
+    padding: 4px 12px 5px;
+    border-radius: 20px;
+    background: #000;
+    color: var(--level1);
+    font-size: 13px;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  .scene[data-stage] .layer {
+    padding-bottom: 14px;
+  }
+
+  .scene[data-stage] .venues {
+    grid-auto-rows: 1fr;
+    margin-top: 6px;
+  }
+
+  .scene[data-stage] .venues li {
+    display: grid;
+    grid-template-columns: 34% minmax(0, 1fr);
+    align-items: center;
+    gap: 0 16px;
+    padding: 0;
+  }
+
+  .ring {
+    height: 100%;
+    min-height: 112px;
+  }
+
+  .scene[data-stage] .card {
+    min-height: 0;
+  }
+
+  .scene[data-stage] .more {
+    display: none;
+  }
+
+  .price .state {
+    font-size: 13px;
+  }
+
+  .scene[data-stage] .price .long {
+    display: none;
+  }
+
+  .scene[data-stage] .price .short {
+    display: inline;
+  }
+
+  .scene[data-stage] .price .short:empty::before {
+    content: 'Live';
+  }
+
+  .scene[data-stage] .across {
+    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .best {
+    justify-content: space-between;
+    gap: 22px;
+    margin-top: 14px;
+  }
+
+  .best dd {
+    font-size: min(9.4vw, 40px);
+  }
+
+  .best :is(dt, small) {
+    font-size: 15px;
+  }
+
+  .how {
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 1.42;
+  }
+
+  .strips {
+    min-height: 240px;
+    padding: 22px 0 24px;
+  }
+
+  .strips li {
+    font-size: 14px;
+    transform: translateY(62%);
+  }
+
+  .mark {
+    top: 14px;
+  }
+
+  .tag {
+    font-size: 14px;
+  }
+
+  .dial {
+    display: none;
+  }
+
+  .overlays .gapTag {
+    top: 12.5vh;
+    bottom: auto;
+  }
+
+  .gapTag b {
+    font-size: min(13vw, 6vh);
+    line-height: 0.9;
+  }
+}
+
 @media (max-width: 900px) and (max-height: 760px) {
   .actions .second {
     display: none;
+  }
+
+  .scene[data-stage] .layer {
+    padding-top: 58px;
+  }
+
+  .page h1 {
+    font-size: min(17.2vw, 9.4vh);
+  }
+
+  .scene[data-stage] .first .hero {
+    min-height: 140px;
+  }
+
+  .gapNow {
+    column-gap: 10px;
+  }
+
+  .gapNow strong {
+    font-size: 29px;
+  }
+}
+
+@media (min-width: 901px) and (max-height: 700px) {
+  .scene[data-stage] .first {
+    padding-bottom: 14px;
+  }
+
+  .lead {
+    margin-top: 28px;
   }
 }

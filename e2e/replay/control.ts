@@ -23,6 +23,8 @@ export interface Command {
   loop?: boolean
   drop?: VenueId
   restore?: VenueId
+  /** Plays a venue's recording once more on its open sockets. */
+  again?: VenueId
   failRecording?: string
   serveRecording?: string
 }

@@ -1,61 +1,14 @@
-import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { PINNED_BASES, VENUE_IDS } from '@tape/core/ids'
-import type { VenueId } from '@tape/core/ids'
-import { sendsOrders } from '#/trade/config'
 import { MARK, WORDMARK } from '#/ui/TapeMark'
-import { VenueLogo } from '#/ui/VenueLogo'
-import { GapHeading, GapLine, GapNow, MidPrice, VenueState } from './Figures'
+import { GapHeading, GapLine } from './Figures'
 import { GapChart } from './GapChart'
-import { BTC, MarketProvider, RECORDED_AT } from './market'
+import { OpenBook, SOURCE, SourceLink } from './Links'
+import { BTC, MarketProvider } from './market'
+import { Scene } from './Scene'
 import { Terminal } from './Terminal'
-import { TRADES_ON, nameOf, utcMinute } from './words'
+import { TRADES_ON } from './words'
 import styles from './landing.module.css'
-import still from './still.webp'
-
-const SOURCE = 'https://github.com/EduKegler/tape'
-
-const ABOUT: Record<VenueId, { readonly kind: string; readonly feed: string }> = {
-  binance: {
-    kind: 'Spot, priced in USDT.',
-    feed: 'The book starts from up to 1,000 price levels a side.',
-  },
-  hyperliquid: {
-    kind: 'Perps with USDC collateral.',
-    feed: 'Hyperliquid sends up to 20 price levels a side.',
-  },
-  dydx: {
-    kind: 'Perps on dYdX Chain, quoted in USD.',
-    feed: 'The feed starts with a snapshot, then sends updates.',
-  },
-  orderly: {
-    kind: 'Perps quoted in USDC.',
-    feed: 'The feed sends a new snapshot about once a second.',
-  },
-}
-
-const joined = (...names: readonly (string | undefined)[]) => names.join(' ')
-
-function OpenBook() {
-  return (
-    <Link
-      to="/$venue/$base"
-      params={{ venue: 'hyperliquid', base: BTC }}
-      className={joined(styles.button, styles.main)}
-    >
-      Open the order book
-    </Link>
-  )
-}
-
-function SourceLink({ children }: { readonly children: ReactNode }) {
-  return (
-    <a href={SOURCE} className={joined(styles.button, styles.second)}>
-      {children}
-    </a>
-  )
-}
 
 /** The header gets its own order book link once the first one has scrolled away. */
 function usePastFirst(): boolean {
@@ -83,64 +36,6 @@ function PageHeader() {
   )
 }
 
-function First() {
-  return (
-    <section className={joined(styles.layer, styles.first)}>
-      <img src={still} alt="" width={1440} height={900} fetchPriority="high" className={styles.still} />
-      <p className={styles.means}>Each bar is money waiting at a price.</p>
-      <p className={styles.stillNote}>Picture recorded {utcMinute(RECORDED_AT)}</p>
-      <ul className={styles.lights} aria-label="BTC mid prices by venue">
-        {VENUE_IDS.map((venue) => (
-          <li key={venue}>
-            <span>{nameOf(venue)}</span>
-            <MidPrice venue={venue} />
-            <VenueState venue={venue} />
-          </li>
-        ))}
-      </ul>
-      <h1>
-        <span>Same coin.</span> <span>Four prices.</span>
-      </h1>
-      <div className={styles.lead}>
-        <p className={styles.what}>
-          Compare BTC on Binance, Hyperliquid, dYdX and Orderly, live. Open one book at a time. Trade on {TRADES_ON}.
-        </p>
-        <GapNow />
-        <div className={styles.actions}>
-          <OpenBook />
-          <SourceLink>Don&apos;t trust, read the code</SourceLink>
-        </div>
-      </div>
-      <p className={styles.noScript}>Live prices need JavaScript.</p>
-    </section>
-  )
-}
-
-function VenueCard({ venue }: { readonly venue: VenueId }) {
-  const trades = sendsOrders(venue)
-  return (
-    <li data-trade={trades || undefined}>
-      <h3>
-        {nameOf(venue)} <VenueLogo venue={venue} size={20} mono />
-      </h3>
-      <p className={styles.price}>
-        <MidPrice venue={venue} /> <VenueState venue={venue} />
-      </p>
-      <p>
-        {ABOUT[venue].kind} <span className={styles.more}>{ABOUT[venue].feed}</span>{' '}
-        <span className={styles.can}>{trades ? 'You can trade here.' : 'Read only in Tape.'}</span>
-      </p>
-      <nav className={styles.links} aria-label={`${nameOf(venue)} markets`}>
-        {PINNED_BASES.map((base) => (
-          <Link key={base} to="/$venue/$base" params={{ venue, base }}>
-            {base}
-          </Link>
-        ))}
-      </nav>
-    </li>
-  )
-}
-
 function Page() {
   return (
     <div className={styles.page}>
@@ -149,15 +44,7 @@ function Page() {
       </a>
       <PageHeader />
       <main>
-        <First />
-        <section className={joined(styles.layer, styles.apart)} id="venues">
-          <h2>One ring, one venue.</h2>
-          <ul className={styles.venues}>
-            {VENUE_IDS.map((venue) => (
-              <VenueCard key={venue} venue={venue} />
-            ))}
-          </ul>
-        </section>
+        <Scene />
         <section className={styles.gap}>
           <div className={styles.row}>
             <GapHeading />
