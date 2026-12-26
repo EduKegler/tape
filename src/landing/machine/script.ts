@@ -6,23 +6,23 @@ export type Layer = (typeof LAYERS)[number]
 
 type Span = readonly [from: number, to: number]
 
-/** Where each move happens, in screens of scroll. Text leaves before the rings cross its place and comes in after they land. */
+/** Where each move happens, in screens of scroll. Text leaves before the rings cross its place and comes in as they land. */
 export const SCRIPT = {
   textOut: [0.06, 0.29],
-  explode: [0.3, 1.05],
-  tagsIn: [0.8, 1],
-  gapIn: [1, 1.12],
-  gapOut: [1.42, 1.52],
-  tagsOut: [1.48, 1.58],
-  toRow: [1.56, 2.16],
-  cardsIn: [2.12, 2.28],
-  cardsOut: [2.64, 2.78],
-  toStrips: [2.76, 3.36],
-  linesIn: [3.34, 3.48],
+  explode: [0.3, 1],
+  tagsIn: [0.7, 0.9],
+  gapIn: [0.95, 1.07],
+  gapOut: [1.37, 1.47],
+  tagsOut: [1.43, 1.53],
+  toRow: [1.51, 2],
+  cardsIn: [1.93, 2.09],
+  cardsOut: [2.45, 2.59],
+  toStrips: [2.57, 3.07],
+  linesIn: [3, 3.14],
 } as const satisfies Record<string, Span>
 
-export const SCRIPT_END = 4.05
-export const STOPS: Readonly<Record<Layer, number>> = { first: 0, apart: 2.46, across: 3.75 }
+export const SCRIPT_END = 3.7
+export const STOPS: Readonly<Record<Layer, number>> = { first: 0, apart: 2.27, across: 3.4 }
 
 const progress = ([from, to]: Span, step: number): number => clamp((step - from) / (to - from))
 
