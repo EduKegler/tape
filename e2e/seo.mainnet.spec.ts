@@ -42,9 +42,11 @@ test('the server sends each market what is its own, before any script runs', asy
   const dydx = await read('/dydx/ETH')
   expect(dydx).toContain('About ETH on dYdX')
   expect(dydx).toContain('ETH-USD is a perpetual on dYdX Chain, quoted in USD.')
-  expect(dydx).toContain('Prices step by 0.1, sizes by 0.001 ETH, against 0.0001 on Binance, Hyperliquid, and Orderly.')
+  expect(dydx).toContain('The tick size is 0.1. Order sizes use increments of 0.001 ETH.')
   const binance = await read('/binance/BTC')
-  expect(binance).toContain('BTCUSDT is a spot pair, BTC itself against USDT, so it has no funding rate.')
+  expect(binance).toContain('spot pair, so it has no funding rate.')
+  expect(binance).toContain('The tick size is 0.01. Order sizes use increments of 0.00001 BTC.')
+  expect(binance).toContain('Live BTC spot order book on Binance')
   expect(binance).not.toContain('perpetual')
 })
 

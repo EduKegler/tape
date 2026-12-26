@@ -21,7 +21,7 @@ export function About({ venue, base }: { venue: VenueId; base: Base }) {
     venue,
     base,
     network: NETWORK,
-    labels: LABELS,
+    label: LABELS[venue],
     host: new URL(VENUES[venue].url).hostname,
     rules: spec ? rulesOf(spec) : recorded,
     sendsOrders: sendsOrders(venue),

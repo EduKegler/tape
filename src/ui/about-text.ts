@@ -1,13 +1,11 @@
-import { VENUE_IDS } from '@tape/core/ids'
 import type { Base, Network, VenueId } from '@tape/core/ids'
-import { recordedRules } from '@tape/venues/rules'
 import type { MarketRules } from '@tape/venues/rules'
 
 type AboutMarket = {
   readonly venue: VenueId
   readonly base: Base
   readonly network: Network
-  readonly labels: Readonly<Record<VenueId, string>>
+  readonly label: string
   readonly host: string
   readonly rules: MarketRules | null
   readonly sendsOrders: boolean
@@ -16,57 +14,44 @@ type AboutMarket = {
 type AboutText = { readonly market: string; readonly feed: string; readonly live: string }
 
 const CONTRACT: Record<VenueId, (symbol: string, base: Base) => string> = {
-  binance: (symbol, base) => `${symbol} is a spot pair, ${base} itself against USDT, so it has no funding rate.`,
-  hyperliquid: (symbol) => `${symbol} is a perpetual on Hyperliquid L1, quoted in USDC.`,
+  binance: (symbol, base) => `${symbol} is Binance's ${base}/USDT spot pair, so it has no funding rate.`,
+  // Hyperliquid denominates most perps in USDT and takes USDC as collateral, so "quoted in USDC" would be wrong.
+  hyperliquid: (symbol) => `${symbol} is a perpetual on Hyperliquid L1 with USDC collateral.`,
   dydx: (symbol) => `${symbol} is a perpetual on dYdX Chain, quoted in USD. The index price is dYdX's oracle price.`,
   orderly: (symbol) =>
-    `${symbol} is a perpetual on Orderly Network, quoted in USDC. The header turns its funding into an hourly rate.`,
+    `${symbol} is a perpetual on Orderly Network, quoted in USDC. Tape shows its estimated funding rate per hour.`,
 }
 
 const FEED: Record<VenueId, (host: string) => string> = {
   binance: (host) =>
-    `The book is a snapshot of up to 1,000 levels a side plus the numbered changes ${host} sends every 100 ms. If a number is missing, Tape loads a new snapshot. The depth chart adds up the best 400 a side.`,
+    `Tape starts from a snapshot of up to 1,000 levels per side, then applies the deltas ${host} sends every 100 ms. If one is missing, Tape loads a new snapshot. The depth chart sums up to 400 levels per side.`,
   hyperliquid: (host) =>
-    `Tape follows two books from ${host}: 20 levels a side about every 5 seconds, and the top 5 about twice a second. It lays the fast one over the slow one, so the depth chart stops near 20.`,
+    `Tape merges two book snapshots from ${host}. One has up to 20 levels per side. The other has only the top 5 and updates more often.`,
   dydx: (host) =>
-    `The public indexer at ${host} sends a book snapshot first, then only the levels that change. Changes carry no sequence number, so when a new level crosses an old one, Tape drops the old one.`,
+    `The public indexer at ${host} sends a book snapshot, then deltas. When a delta locks or crosses the book, Tape removes the levels it reaches on the opposite side.`,
   orderly: (host) =>
-    `Every book message from ${host} is the whole book, so there are no changes to piece together. Public trades come without an id, so Tape tells them apart by time, price, size and side.`,
+    `Each book message from ${host} is a snapshot, so Tape replaces its book each time. Public trades come without an id, so Tape dedupes them by time, price, size and side.`,
 }
 
-const list = new Intl.ListFormat('en')
-
-function sizeElsewhere({ venue, base, labels, network }: AboutMarket, sizeStep: string): string {
-  if (network !== 'mainnet') return ''
-  const venuesByStep = new Map<string, string[]>()
-  for (const other of VENUE_IDS) {
-    const step = other === venue ? undefined : recordedRules(other, base)?.sizeStep
-    if (step) venuesByStep.set(step, [...(venuesByStep.get(step) ?? []), labels[other]])
-  }
-  const same = venuesByStep.get(sizeStep)
-  venuesByStep.delete(sizeStep)
-  const different = [...venuesByStep].map(([step, venues]) => `${step} on ${list.format(venues)}`)
-  return `${same ? `, as on ${list.format(same)}` : ''}${different.length ? `, against ${different.join(', ')}` : ''}`
-}
-
-function steps(about: AboutMarket, { price, sizeStep, minOrder }: MarketRules): string {
-  const sizes = `${sizeStep} ${about.base}${sizeElsewhere(about, sizeStep)}`
-  const moves =
+function orderRules(base: Base, { price, sizeStep, minOrder }: MarketRules): string {
+  return [
     'step' in price
-      ? `Prices step by ${price.step}, sizes by ${sizes}.`
-      : `Prices take at most 5 significant figures and ${price.decimals} decimal${price.decimals === 1 ? '' : 's'}, or any whole number. Sizes step by ${sizes}.`
-  return minOrder ? `${moves} Minimum order: ${minOrder} USDC.` : moves
+      ? `The tick size is ${price.step}.`
+      : `Prices take at most 5 significant figures and ${price.decimals} decimal${price.decimals === 1 ? '' : 's'}, or any whole number.`,
+    `Order sizes use increments of ${sizeStep} ${base}.`,
+    minOrder && `Orders that open or add to a position must be worth at least ${minOrder} USDC.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
-export function aboutText(about: AboutMarket): AboutText {
-  const { venue, base, network, labels, host, rules, sendsOrders } = about
-  const label = labels[venue]
-  const prices =
-    network === 'mainnet' ? 'Live data, nothing simulated.' : `Data from ${label}'s testnet, not the real market.`
-  const orders = sendsOrders ? 'Orders are signed in your browser.' : `Tape only reads ${label} and sends it no orders.`
+export function aboutText({ venue, base, network, label, host, rules, sendsOrders }: AboutMarket): AboutText {
+  const data =
+    network === 'mainnet' ? `Live ${label} market data.` : `Data from ${label}'s testnet, not the real market.`
+  const orders = sendsOrders ? 'Orders are signed in your browser.' : `${label} is read only in Tape.`
   return {
-    market: [CONTRACT[venue](rules?.symbol ?? base, base), rules && steps(about, rules)].filter(Boolean).join(' '),
+    market: [CONTRACT[venue](rules?.symbol ?? base, base), rules && orderRules(base, rules)].filter(Boolean).join(' '),
     feed: FEED[venue](host),
-    live: `${prices} ${orders}`,
+    live: `${data} ${orders}`,
   }
 }
