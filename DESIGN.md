@@ -1,6 +1,6 @@
 ---
 name: Tape
-description: Four perps venues on one graphite screen, with the trader's own actions in off-white.
+description: One order book and the prices of four venues on one graphite screen, with the trader's own actions in off-white.
 colors:
   ground: "#121315"
   venue: "#97fce4"

@@ -1,12 +1,12 @@
 # Tape
 
-Live order books from Binance, Hyperliquid, dYdX and Orderly on one screen, with order entry on Hyperliquid, dYdX and Orderly. Your browser signs each order and sends it straight to the venue. No server sits in between.
+One live order book at a time, from Binance, Hyperliquid, dYdX or Orderly, with the best bid and ask of all four beside it. You trade on Hyperliquid. Trading on dYdX and Orderly is built and runs on their testnets, but it's off on mainnet until it's verified there. Your browser signs each order and sends it straight to the venue. No server sits in between.
 
 ![Tape showing the BTC book on Hyperliquid](docs/screenshot.png)
 
 Try it at [tape.kegler.dev](https://tape.kegler.dev), which trades on Hyperliquid mainnet with real funds and only reads the other venues, or at [tape.testnet.kegler.dev](https://tape.testnet.kegler.dev), which trades on the testnets.
 
-Tape is for a perps trader who trades on more than one venue and wants the books, the best price and their positions on one screen.
+Tape is for a perps trader who trades on more than one venue and wants the book, the best price across venues and their positions on one screen.
 
 ## What it does
 

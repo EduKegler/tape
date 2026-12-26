@@ -9,7 +9,7 @@ related_targets: []
 
 Scope: the trading route on desktop, 1440x900 first and 1280x800. Mode: Operate. History shares the world and follows it.
 
-Audience and job: an active perps trader on more than one venue reads four books on one screen and acts on the venue with the better price. Task: pick the venue, build an order the venue accepts, send it, read the outcome. Proof: live books, exact decimals, the venue's own words. Constraint: the redesign PRs change the look only; every control, state and behavior stays what the app does today. The one label that changed is the submit, which names the side as Buy / Long or Sell / Short, as the frame shows. Venue features from the research land later in the slots the target frame shows.
+Audience and job: an active perps trader on more than one venue reads one venue's book beside the prices of all four and acts on the venue with the better price. Task: pick the venue, build an order the venue accepts, send it, read the outcome. Proof: live books, exact decimals, the venue's own words. Constraint: the redesign PRs change the look only; every control, state and behavior stays what the app does today. The one label that changed is the submit, which names the side as Buy / Long or Sell / Short, as the frame shows. Venue features from the research land later in the slots the target frame shows.
 
 Chosen direction: quoted venue tabs with the Venues panel kept. Memorable moment: the trader's fill, and the venue that just took the best price, light for about a second.
 

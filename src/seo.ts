@@ -4,7 +4,7 @@ import type { Base, Network, VenueId } from '@tape/core/ids'
 type Tag = Readonly<Record<string, string>>
 
 export const SITE_DESCRIPTION =
-  'Live order books, trades and depth from Binance, Hyperliquid, dYdX and Orderly on one screen, with orders signed in your browser.'
+  'One live order book at a time from Binance, Hyperliquid, dYdX or Orderly, with the best bid and ask of all four. Orders are signed in your browser.'
 
 const marketPath = (venue: VenueId, base: Base): string => `/${venue}/${base}`
 

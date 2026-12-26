@@ -12,13 +12,13 @@ An active perps trader who trades on more than one venue. They keep Tape open be
 
 ## Product Purpose
 
-Tape puts the live books of Binance, Hyperliquid, dYdX and Orderly on one screen, with trades, depth, candles and a venues table that compares best bid, best ask and basis. On Hyperliquid, dYdX and Orderly the trader sends orders, reads positions, orders and fills, and deposits USDC. A History page totals realized PnL, fees and funding across those venues and exports a CSV.
+Tape shows one live order book at a time, from Binance, Hyperliquid, dYdX or Orderly, with its trades, depth and candles, and a venues table that compares best bid, best ask and basis across the four. The trader sends orders and reads positions, orders and fills on the venues the build turns on: Hyperliquid on mainnet, and dYdX and Orderly too on the testnets. dYdX and Orderly stay off on mainnet until they are verified there. USDC deposits go to Hyperliquid and Orderly. A History page totals realized PnL, fees and funding across those venues and exports a CSV.
 
 Success is a trader who reads the market and acts on it in one screen, trusts every number on it, and wants to come back to it.
 
 ## Positioning
 
-Tape has no server between the trader and the venue. One SharedWorker keeps one socket per venue for every tab, orders are signed in the browser and judged by the venue, and every price is an exact decimal, never a float. One screen reads four venues side by side and compares their prices, where each venue's own frontend shows only itself.
+Tape has no server between the trader and the venue. One SharedWorker keeps one socket per venue for every tab, orders are signed in the browser and judged by the venue, and every price is an exact decimal, never a float. One screen holds one venue's book and compares the prices of all four, where each venue's own frontend shows only itself.
 
 ## Operating Context
 
