@@ -4,6 +4,8 @@ import { test as base, expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Network } from '@tape/core/ids'
 import { RECORDED_AT } from './replay/clock'
+import { CONTROL } from './replay/control'
+import type { Command } from './replay/control'
 import { restRecording } from './replay/feed'
 import { installWallet } from './wallet'
 import type { Wallet } from './wallet'
@@ -88,6 +90,17 @@ export async function openMarket(page: Page, path: string) {
   await page.goto(path)
   await expect(panel(page, 'Order book').getByText(/^Spread .* bps$/)).toBeVisible()
 }
+
+/** Tells the replay in the hub worker to drop a venue, loop its recording, and so on. */
+export const send = (page: Page, command: Command) =>
+  page.evaluate(
+    ({ control, message }) => {
+      const channel = new BroadcastChannel(control)
+      channel.postMessage(message)
+      channel.close()
+    },
+    { control: CONTROL, message: command },
+  )
 
 export const connectPanel = (page: Page) => page.getByRole('dialog', { name: 'Connect a wallet' })
 

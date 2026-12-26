@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toBase } from '@tape/core/ids'
-import { SITEMAP_PATHS, historyHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
+import { SITEMAP_PATHS, historyHead, landingHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
 
 const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC'), listed: true } as const
 
@@ -51,6 +51,14 @@ describe('marketHead', () => {
     expect(marketHead({ ...btc, network: 'mainnet', site: undefined }).meta).not.toContainEqual(
       expect.objectContaining({ name: 'robots' }),
     )
+  })
+})
+
+describe('landingHead', () => {
+  it.each(['mainnet', 'testnet'] as const)('asks engines once to skip the page on %s', (network) => {
+    const { meta, links } = landingHead(network, 'https://tape.example', 'Hyperliquid')
+    expect(meta.filter((tag) => tag.name === 'robots')).toEqual([{ name: 'robots', content: 'noindex' }])
+    expect(links).toEqual([{ rel: 'canonical', href: 'https://tape.example/landing' }])
   })
 })
 
