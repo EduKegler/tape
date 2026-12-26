@@ -1,16 +1,59 @@
 import type { Page } from '@playwright/test'
 import { expect, expectAccessible, send, test } from './fixtures'
+import { RECORDED_AT } from './replay/clock'
 
 const GAP = /^(?:\$[\d,]+|Under \$1) apart$/
 
+const prices = (page: Page) => page.getByRole('list', { name: 'BTC mid prices by venue' })
+const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true }).first()
+
+/** The replay plays each book once. With the clock held no price grows old, and the venues that send whole books send them again, as they do every second. */
 async function openLanding(page: Page) {
+  await page.clock.setFixedTime(RECORDED_AT)
   await page.goto('/landing')
-  await expect(page.getByText('Live now').first()).toBeVisible()
-  // The recording ends within seconds. With the clock held, its last prices do not grow old.
-  await page.clock.setFixedTime(await page.evaluate(() => Date.now()))
+  await expect(prices(page).getByText('Live', { exact: true })).toHaveCount(4)
+  await send(page, { again: 'hyperliquid' }, { again: 'orderly' })
+  await expect(seen(page, 'Live now')).toBeVisible()
 }
 
-const prices = (page: Page) => page.getByRole('list', { name: 'BTC mid prices by venue' })
+/** The rings are loaded after the text, so a test about them waits for them. */
+async function openRings(page: Page) {
+  await openLanding(page)
+  await expect(page.locator('[data-stage="live"]')).toBeAttached()
+}
+
+type Places = Readonly<Record<string, readonly [x: number, y: number]>>
+
+/** Where the marks that turn with the rings are: the price scale on the front ring, and the end of the callout's line. */
+const marks = (page: Page): Promise<Places> =>
+  page.locator('[data-part="dial"], [data-part="leader-dot"]').evaluateAll((found) =>
+    Object.fromEntries(
+      found
+        .filter(
+          (mark) => getComputedStyle(mark).opacity !== '0' && getComputedStyle(mark.parentElement!).opacity !== '0',
+        )
+        .map((mark) => {
+          const { x, y } = mark.getBoundingClientRect()
+          return [mark.textContent || 'bar', [x, y] as const]
+        }),
+    ),
+  )
+
+async function movedSince(page: Page, before: Places) {
+  const after = await marks(page)
+  const moves = Object.entries(before).map(([name, [left, top]]) => {
+    const [nowLeft, nowTop] = after[name] ?? [left, top]
+    return Math.hypot(nowLeft - left, nowTop - top)
+  })
+  return Math.max(...moves)
+}
+
+const afterFrames = (page: Page, count: number) =>
+  page.evaluate(async (frames) => {
+    for (let index = 0; index < frames; index++) await new Promise((drawn) => requestAnimationFrame(drawn))
+  }, count)
+
+const scrolled = (page: Page) => page.evaluate(() => scrollY)
 
 test('the page asks engines to skip it, and nothing on the site points engines at it', async ({ page, request }) => {
   await page.goto('/landing')
@@ -23,8 +66,8 @@ test('the page asks engines to skip it, and nothing on the site points engines a
 })
 
 test('it reads the four venues live and says how far apart they are', async ({ page }) => {
-  await openLanding(page)
-  await expect(page.getByText(GAP).first()).toBeVisible()
+  await openRings(page)
+  await expect(seen(page, GAP)).toBeVisible()
   await expect(
     prices(page)
       .getByRole('listitem')
@@ -36,10 +79,12 @@ test('it reads the four venues live and says how far apart they are', async ({ p
 test('a venue that drops leaves the gap, is named as missing, and comes back', async ({ page }) => {
   await openLanding(page)
   await send(page, { drop: 'hyperliquid' })
-  await expect(page.getByText('3 of 4 venues live. Missing Hyperliquid.').first()).toBeVisible()
-  await expect(page.getByText(/^Last update \d\d:\d\d:\d\d UTC$/).last()).toBeVisible()
+  await expect(seen(page, '3 of 4 venues live. Missing Hyperliquid.')).toBeVisible()
+  await expect(seen(page, /^Last update \d\d:\d\d:\d\d UTC$/)).toBeVisible()
   await send(page, { restore: 'hyperliquid' })
-  await expect(page.getByText('Live now').first()).toBeVisible()
+  await expect(prices(page).getByText('Live', { exact: true })).toHaveCount(4)
+  await send(page, { again: 'hyperliquid' }, { again: 'orderly' })
+  await expect(seen(page, 'Live now')).toBeVisible()
 })
 
 test('the terminal shows live panels that only lead to the order book', async ({ page }) => {
@@ -48,13 +93,99 @@ test('the terminal shows live panels that only lead to the order book', async ({
   await cover.scrollIntoViewIfNeeded()
   await expect(page.getByText(/^Spread .* bps$/)).toBeVisible()
   const usable = await page
-    .locator('form, input, textarea, select, button')
+    .locator('form, input, textarea, select, button:not([aria-pressed])')
     .evaluateAll((controls) => controls.filter((control) => !control.closest('[inert]')).length)
-  expect(usable).toBe(0)
+  expect(usable, 'controls that are not a venue light').toBe(0)
   await expect(page.getByText(/^(?:Buy \/ Long|Sell \/ Short|Connect|Enable)/)).toHaveCount(0)
   await cover.click()
   await expect(page).toHaveURL(/\/hyperliquid\/BTC$/)
   await expect(page.getByRole('heading', { level: 1, name: 'BTC order book on Hyperliquid' })).toBeAttached()
+})
+
+test('a venue stays lit until it is let go', async ({ page }) => {
+  await openRings(page)
+  const venue = page.getByRole('button', { name: /^Hyperliquid/ })
+  await venue.click()
+  await expect(venue).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(venue).toHaveAttribute('aria-pressed', 'false')
+  await venue.click()
+  await expect(venue).toHaveAttribute('aria-pressed', 'true')
+  await venue.click()
+  await expect(venue).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('a mouse drag turns the rings, and the wheel over them scrolls the page', async ({ page }) => {
+  await openRings(page)
+  await page.mouse.move(900, 250)
+  await page.mouse.down()
+  await afterFrames(page, 3)
+  const before = await marks(page)
+  await page.mouse.move(1000, 260, { steps: 5 })
+  await afterFrames(page, 3)
+  expect(await movedSince(page, before)).toBeGreaterThan(20)
+  expect(await scrolled(page)).toBe(0)
+  await page.mouse.up()
+  await page.mouse.wheel(0, 600)
+  await expect.poll(() => scrolled(page)).toBeGreaterThan(400)
+})
+
+test('scrolling takes the rings apart into venues, then into strips', async ({ page }) => {
+  await openRings(page)
+  const layer = (heading: string) =>
+    page.locator('section').filter({ has: page.getByRole('heading', { name: heading, exact: true }) })
+  // The links of a screen that is still faded out open it when they get focus.
+  await page
+    .getByRole('navigation', { name: 'Binance markets' })
+    .getByRole('link', { name: 'BTC' })
+    .evaluate((link) => (link as HTMLElement).focus())
+  await expect(layer('One ring, one venue.')).toHaveCSS('opacity', '1')
+  await expect(layer('Same coin. Four prices.')).toHaveCSS('opacity', '0')
+  await page.evaluate(() => scrollTo({ top: innerHeight * 3.75, behavior: 'instant' }))
+  await expect(layer('Now line them up.')).toHaveCSS('opacity', '1')
+  await expect(layer('One ring, one venue.')).toHaveCSS('opacity', '0')
+  await expect(page.getByText(/^on \S+ (?:spot|perps)$/)).toHaveCount(2)
+})
+
+test.describe('on a phone with the browser bars showing', () => {
+  test.use({ viewport: { width: 393, height: 659 } })
+
+  test('every screen of the scroll still fits, so the rings stay in place', async ({ page }) => {
+    await openRings(page)
+    await expect(page.locator('[data-pinned]')).toBeAttached()
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('link', { name: 'Open the order book' }).first()).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test('without WebGL the still picture stays, with live prices beside it', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null
+  })
+  await openLanding(page)
+  await afterFrames(page, 10)
+  await expect(page.locator('[data-stage]')).toHaveCount(0)
+  await expect(page.getByText(/^Picture recorded Dec 26, 2026/)).toBeVisible()
+  await expect(seen(page, GAP)).toBeVisible()
+  await expect(page.getByText(/Drag to spin/).filter({ visible: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Orderly/ })).toHaveCount(0)
+})
+
+test.describe('with reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
+  test('the rings stay still and the page scrolls as a plain page', async ({ page }) => {
+    await openRings(page)
+    await expect(page.locator('[data-pinned]')).toHaveCount(0)
+    const turnsInASecond = async () => {
+      const before = await marks(page)
+      await afterFrames(page, 60)
+      return movedSince(page, before)
+    }
+    await expect.poll(turnsInASecond).toBe(0)
+    for (const heading of ['One ring, one venue.', 'Now line them up.'])
+      await expect(page.locator('section').filter({ hasText: heading }).first()).toHaveCSS('opacity', '1')
+  })
 })
 
 test.describe('without JavaScript', () => {
@@ -64,8 +195,8 @@ test.describe('without JavaScript', () => {
     await page.goto('/landing')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Same coin. Four prices.')
     await expect(page.getByText('Live prices need JavaScript.')).toBeVisible()
-    await expect(page.getByText('Recorded Dec 26, 2026, 16:47 UTC').first()).toBeVisible()
-    await expect(page.getByText(GAP).first()).toBeVisible()
+    await expect(seen(page, 'Recorded Dec 26, 2026, 16:47 UTC')).toBeVisible()
+    await expect(seen(page, GAP)).toBeVisible()
     for (const venue of ['Binance', 'Hyperliquid', 'dYdX', 'Orderly'])
       await expect(page.getByRole('navigation', { name: `${venue} markets` }).getByRole('link')).toHaveCount(3)
     await expect(page.getByRole('heading', { name: 'One book at a time.' })).toBeVisible()
@@ -75,3 +206,28 @@ test.describe('without JavaScript', () => {
     )
   })
 })
+
+// Only Chromium lets a test send real touches, the kind the browser may turn into a scroll.
+if ((process.env.E2E_BROWSER ?? 'chromium') === 'chromium')
+  test.describe('with a finger', () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 1180, height: 820 } })
+
+    test('a sideways drag turns the rings and an upward one scrolls the page', async ({ page }) => {
+      await openRings(page)
+      const session = await page.context().newCDPSession(page)
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) =>
+        session.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
+      await touch('touchStart', { x: 800, y: 280 })
+      await afterFrames(page, 3)
+      const before = await marks(page)
+      for (let step = 1; step <= 8; step++) await touch('touchMove', { x: 800 + step * 12, y: 280 + step })
+      await afterFrames(page, 3)
+      expect(await movedSince(page, before)).toBeGreaterThan(20)
+      expect(await scrolled(page)).toBe(0)
+      await touch('touchEnd')
+      await touch('touchStart', { x: 800, y: 380 })
+      for (let step = 1; step <= 10; step++) await touch('touchMove', { x: 800 + step, y: 380 - step * 25 })
+      await touch('touchEnd')
+      await expect.poll(() => scrolled(page)).toBeGreaterThan(100)
+    })
+  })

@@ -92,14 +92,14 @@ export async function openMarket(page: Page, path: string) {
 }
 
 /** Tells the replay in the hub worker to drop a venue, loop its recording, and so on. */
-export const send = (page: Page, command: Command) =>
+export const send = (page: Page, ...commands: readonly Command[]) =>
   page.evaluate(
-    ({ control, message }) => {
+    ({ control, messages }) => {
       const channel = new BroadcastChannel(control)
-      channel.postMessage(message)
+      for (const message of messages) channel.postMessage(message)
       channel.close()
     },
-    { control: CONTROL, message: command },
+    { control: CONTROL, messages: commands },
   )
 
 export const connectPanel = (page: Page) => page.getByRole('dialog', { name: 'Connect a wallet' })

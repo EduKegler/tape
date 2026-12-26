@@ -56,6 +56,10 @@ class ReplayWebSocket {
     this.feed.drop()
   }
 
+  again() {
+    this.feed.again()
+  }
+
   send(data: string) {
     this.feed.receive(data)
   }
@@ -108,6 +112,7 @@ control.onmessage = async (event: MessageEvent<Command>) => {
     down.add(event.data.drop)
     for (const socket of sockets) if (socket.venue === event.data.drop) socket.drop()
   }
+  if (event.data.again) for (const socket of sockets) if (socket.venue === event.data.again) socket.again()
   if (event.data.restore) {
     down.delete(event.data.restore)
     for (const socket of sockets) if (socket.venue === event.data.restore && socket.readyState === 0) socket.connect()

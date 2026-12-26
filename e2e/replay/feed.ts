@@ -32,6 +32,7 @@ interface FeedSink {
 export interface Feed {
   receive: (data: string) => void
   played: () => boolean
+  again: () => void
   drop: () => void
   stop: () => void
 }
@@ -65,6 +66,12 @@ export function createFeed(frames: readonly string[], sink: FeedSink, loops: () 
       timer = setTimeout(pump, START_DELAY_MS)
     },
     played: () => next >= frames.length,
+    again() {
+      if (!timer) return
+      stop()
+      next = 0
+      pump()
+    },
     drop() {
       stop()
       sink.close()
