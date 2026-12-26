@@ -402,6 +402,13 @@ button.light[aria-pressed='true'] {
   padding: 6px 0;
 }
 
+/* The canvas is fixed to the screen, so what follows the scene has to be stacked over it. */
+.scene ~ section {
+  position: relative;
+  z-index: 1;
+  background: #000;
+}
+
 .gap {
   padding-top: 16vh;
 }

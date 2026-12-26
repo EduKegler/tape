@@ -23,6 +23,14 @@ describe('the pinned scene', () => {
     }
   })
 
+  it('never leaves the drawing without text for more than half a screen of scroll', () => {
+    let empty = 0
+    for (let step = 0; step <= SCRIPT_END; step += 0.01) {
+      empty = Math.max(...Object.values(textAt(step))) > 0 ? 0 : empty + 0.01
+      expect(empty, `at ${step.toFixed(2)}`).toBeLessThanOrEqual(0.5)
+    }
+  })
+
   it('shows a layer in full at the stop the keyboard goes to', () => {
     for (const layer of LAYERS) expect(textAt(STOPS[layer])[layer]).toBe(1)
   })

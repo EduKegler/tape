@@ -150,11 +150,40 @@ test('scrolling takes the rings apart into venues, then into strips', async ({ p
     .evaluate((link) => (link as HTMLElement).focus())
   await expect(layer('One ring, one venue.')).toHaveCSS('opacity', '1')
   await expect(layer('Same coin. Four prices.')).toHaveCSS('opacity', '0')
-  await page.evaluate(() => scrollTo({ top: innerHeight * 3.75, behavior: 'instant' }))
+  await page.evaluate(() => scrollTo({ top: innerHeight * 3.4, behavior: 'instant' }))
   await expect(layer('Now line them up.')).toHaveCSS('opacity', '1')
   await expect(layer('One ring, one venue.')).toHaveCSS('opacity', '0')
   await expect(page.getByText(/^on \S+ (?:spot|perps)$/)).toHaveCount(2)
 })
+
+for (const [width, height] of [
+  [1512, 861],
+  [1440, 900],
+  [1280, 720],
+  [390, 844],
+] as const)
+  test.describe(`at ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height } })
+
+    test('the gap section scrolls in over the strips, down and back up', async ({ page }) => {
+      await openRings(page)
+      const headline = page.getByRole('heading', { level: 2, name: /apart\.$/ })
+      /** Stops the page with the headline this far down the screen, and says what is painted on top there. */
+      const topmostAt = (share: number) =>
+        headline.evaluate(async (heading, down) => {
+          const { top, height: tall } = heading.getBoundingClientRect()
+          scrollBy({ top: top + tall / 2 - innerHeight * down, behavior: 'instant' })
+          for (let index = 0; index < 3; index++) await new Promise((drawn) => requestAnimationFrame(drawn))
+          const { left, top: at } = heading.getBoundingClientRect()
+          const topmost = document.elementFromPoint(left + 40, at + tall / 2)
+          return heading.contains(topmost) ? 'the headline' : topmost?.tagName
+        }, share)
+      const stops = [0.95, 0.8, 0.6, 0.4, 0.2]
+      for (const share of [...stops, ...stops.toReversed()])
+        expect(await topmostAt(share), `with the headline ${share * 100}% down the screen`).toBe('the headline')
+      await expect(page.locator('canvas[data-part="stage"]'), 'the strips stay while they scroll away').toBeVisible()
+    })
+  })
 
 test('sound is off until it is asked for, and saving a picture is not offered', async ({ page }) => {
   await page.addInitScript(() => {
