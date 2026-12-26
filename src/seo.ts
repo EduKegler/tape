@@ -69,6 +69,10 @@ export function termsHead(network: Network, site: string | undefined) {
   })
 }
 
+export function historyHead(network: Network) {
+  return { meta: [{ title: titled('History', network) }, { name: 'robots', content: 'noindex' }] }
+}
+
 export function notFoundHead(network: Network) {
   return { meta: [{ title: titled('Page not found', network) }] }
 }

@@ -65,6 +65,11 @@ test('at 1280×800 the About card shows all of its text and links', async ({ pag
   }
 })
 
+test('history asks engines to skip it', async ({ page }) => {
+  await page.goto('/history')
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+})
+
 test('the terms describe themselves', async ({ page }) => {
   await page.goto('/terms')
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0)

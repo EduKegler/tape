@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toBase } from '@tape/core/ids'
-import { SITEMAP_PATHS, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
+import { SITEMAP_PATHS, historyHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
 
 const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC'), listed: true } as const
 
@@ -69,6 +69,16 @@ describe('termsHead', () => {
       { property: 'og:description', content: description },
       { property: 'og:url', content: 'https://tape.example/terms' },
       { name: 'twitter:card', content: 'summary' },
+    ])
+  })
+})
+
+describe('historyHead', () => {
+  it('asks search engines not to index it on either network', () => {
+    expect(historyHead('mainnet').meta).toEqual([{ title: 'History · Tape' }, { name: 'robots', content: 'noindex' }])
+    expect(historyHead('testnet').meta).toEqual([
+      { title: 'History · Tape testnet' },
+      { name: 'robots', content: 'noindex' },
     ])
   })
 })

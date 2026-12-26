@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { historyHead } from '#/seo'
 import { NETWORK } from '#/site'
 import { Brand } from '#/ui/Header'
 import { History } from '#/ui/History'
@@ -8,7 +9,7 @@ import { WalletButton } from '#/wallet/Wallet'
 
 export const Route = createFileRoute('/history')({
   validateSearch: historySearch,
-  head: () => ({ meta: [{ title: `History · Tape${NETWORK === 'testnet' ? ' testnet' : ''}` }] }),
+  head: () => historyHead(NETWORK),
   component: HistoryRoute,
 })
 
