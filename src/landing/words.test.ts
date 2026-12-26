@@ -3,7 +3,7 @@ import type { VenueId } from '@tape/core/ids'
 import { fromKeys } from '@tape/core/record'
 import { describe, expect, it } from 'vitest'
 import { createReader, recordedReading } from './readings'
-import { gapWords, utcMinute, venueState } from './words'
+import { gapWords, utcMinute, venueState, pictureWords } from './words'
 
 const RECORDED_AT = Date.UTC(2026, 11, 26, 0, 7)
 const recorded = recordedReading(
@@ -72,5 +72,18 @@ describe('a venue in words', () => {
 
   it('writes midnight as 00', () => {
     expect(utcMinute(Date.UTC(2027, 0, 1))).toBe('Jan 1, 2027, 00:00 UTC')
+  })
+})
+
+describe('a saved picture', () => {
+  it('says what the figure measures and when the prices were recorded', () => {
+    const { note, taken } = pictureWords(recorded, Date.UTC(2026, 11, 26, 16, 47), Date.UTC(2027, 0, 2))
+    expect(note).toMatch(/^BTC mid prices\. /)
+    expect(taken).toBe('Recorded Dec 26, 2026, 16:47 UTC')
+  })
+
+  it('carries the time it was taken when the prices are live', () => {
+    const live = { ...recorded, source: 'live' as const }
+    expect(pictureWords(live, 0, Date.UTC(2027, 0, 2, 9, 5)).taken).toBe('Captured Jan 2, 2027, 09:05 UTC')
   })
 })

@@ -75,6 +75,22 @@ export function barWords({ venue, price, usd, isBid, reading, recordedAt }: BarF
   }
 }
 
+interface PictureWords {
+  readonly apart: string
+  readonly note: string
+  readonly taken: string
+}
+
+/** What a saved picture says: it travels without the page, so it carries its date and what the figure measures. */
+export function pictureWords(reading: Reading, recordedAt: number, now: number): PictureWords {
+  const { apart, measure, from } = gapWords(reading, recordedAt)
+  return {
+    apart,
+    note: measure ? `${measure}. ${from}` : from,
+    taken: reading.source === 'live' ? `Captured ${utcMinute(now)}` : `Recorded ${utcMinute(recordedAt)}`,
+  }
+}
+
 interface GapWords {
   readonly apart: string
   /** What the big figure measures, empty when there is no figure. */

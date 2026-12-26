@@ -30,7 +30,7 @@ export interface Point {
   readonly mids: Mids
 }
 
-interface VenueTrade {
+export interface VenueTrade {
   readonly venue: VenueId
   readonly price: number
   readonly usd: number

@@ -18,6 +18,7 @@ The build reads these from the environment or a `.env` file. `src/env.ts`, `src/
 | `VITE_HL_BUILDER_FEE_TENTHS_BP` | `10` | That fee in tenths of a basis point, 1 to 100 |
 | `VITE_DYDX_BUILDER_ADDRESS` | none | dYdX builder address, a `dydx1` address. Adds a builder fee to each dYdX order |
 | `VITE_DYDX_BUILDER_FEE_PPM` | `100` | That fee in parts per million, 1 to 10,000 |
+| `VITE_LANDING_SAVE` | empty | `true` adds the "Save this frame" button to `/landing`. It stays off until it is clear that Binance's market data terms allow a saved picture |
 | `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` | none | With both, the build uploads source maps to PostHog error tracking and deletes them. Without them the build has no source maps |
 | `POSTHOG_HOST` | US cloud for source maps | PostHog host for the source map upload |
 
