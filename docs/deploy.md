@@ -2,6 +2,12 @@
 
 Mainnet is the Worker `tape` and testnet is `tape-testnet`. A push to `main` that passes `verify` and `e2e` runs the `deploy` job in `.github/workflows/verify.yml`, which builds each network and runs `wrangler deploy` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The build reads every `VITE_` variable of the GitHub environment named after the network. A changed variable reaches the site only through a deploy, so the `deploy` workflow also runs by hand for one network and builds `main` with that environment. Before a push asks for the environment's approval, a `gate` job checks that `main` still points at the pushed commit and runs `scripts/change-kind.ts` on the commits since the network's last successful deployment, so a push that is not the newest, or that adds only docs or tests since that deployment, asks for nothing. A deploy waiting for approval is cancelled by a newer one for the same network. A run by hand skips the gate. The Worker reads `POSTHOG_KEY` and `POSTHOG_HOST` from its own variables in Cloudflare, which a deploy keeps. Cloudflare's version URLs are off, so a rollback leaves no older build reachable.
 
+## Market names
+
+`src/market-names.json` holds the name of every market Tape shows on mainnet. The server reads it and asks the venues nothing. A market page whose name is in the file answers 200. Any other name answers 404 with `noindex`, on the same page as always, so a market newer than the file still opens in the browser and only search engines miss it. A name in the wrong letter case redirects to the right one. BTC, ETH and SOL answer 200 on every venue whatever the file says.
+
+Run `pnpm market-names` and commit the result about once a month, and whenever a venue lists a market that search engines should find. It writes nothing when a venue does not answer, stops listing BTC, ETH or SOL, or has lost more than a tenth of its markets since the last run. If the venue really did delist that many, run `pnpm market-names --accept-smaller`.
+
 ## Build variables
 
 The build reads these from the environment or a `.env` file. `src/env.ts`, `src/trade/env.ts` and `vite.config.ts` parse them, and a value they refuse fails the build.
