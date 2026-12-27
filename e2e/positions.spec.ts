@@ -107,6 +107,7 @@ async function holding(
   await expect(ticket.getByRole('button', { name: 'Enable trading' })).toHaveCount(0)
   await expect(ticket.getByRole('button', { name: 'Buy / Long BTC' })).toBeVisible()
   const account = panel(page, 'Account')
+  await expect(account.getByRole('button', { name: 'Revoke trading key' })).toBeVisible()
   await expect(account.getByRole('button', { name: 'Close', exact: true }).first()).toBeVisible()
   return { hyperliquid, account }
 }
