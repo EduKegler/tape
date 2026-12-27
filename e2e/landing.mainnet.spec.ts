@@ -304,24 +304,22 @@ for (const [width, height] of [
 test.describe('on the narrowest phone', () => {
   test.use({ viewport: { width: 375, height: 667 }, screen: { width: 375, height: 667 } })
 
-  test('text stays inside the margins while venues are missing', async ({ page }) => {
-    await openRings(page)
-    const outside = async () => (await onScreen(page)).filter(({ fits }) => !fits)
-    for (const [dropped, words] of [
-      ['orderly', '3 of 4 venues live.'],
-      ['hyperliquid', '2 of 4 venues live.'],
-      ['binance', 'No gap available'],
-    ] as const) {
-      await send(page, { drop: dropped })
+  for (const [missing, words] of [
+    [['orderly'], '3 of 4 venues live.'],
+    [['orderly', 'hyperliquid'], '2 of 4 venues live.'],
+    [['orderly', 'hyperliquid', 'binance'], 'No gap available'],
+  ] as const)
+    test(`text stays inside the margins without ${missing.join(', ')}`, async ({ page }) => {
+      await openRings(page)
+      const outside = async () => (await onScreen(page)).filter(({ fits }) => !fits)
+      await send(page, ...missing.map((venue) => ({ drop: venue })))
       await expect(seen(page, words)).toBeVisible()
-      expect(await outside(), `the first screen without ${dropped}`).toEqual([])
+      expect(await outside(), 'the first screen').toEqual([])
       for (const screens of [0.76, 1.95, 3.15]) {
         await goToScreen(page, screens)
-        expect(await outside(), `${screens} screens down without ${dropped}`).toEqual([])
+        expect(await outside(), `${screens} screens down`).toEqual([])
       }
-      await goToScreen(page, 0)
-    }
-  })
+    })
 
   test('two prices over 100,000 fit side by side', async ({ page }) => {
     await openRings(page)

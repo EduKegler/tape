@@ -15,7 +15,7 @@ The build reads these from the environment or a `.env` file. `src/env.ts`, `src/
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `VITE_NETWORK` | `mainnet` | `mainnet` or `testnet`. Picks the venues' hosts for market data and trading |
-| `VITE_SITE_URL` | none | The site's origin, such as `https://tape.kegler.dev`. Adds the canonical link and `og:url` to the home page, each market page and the terms, plus the sharing picture and the structured data of the home page |
+| `VITE_SITE_URL` | none | The site's origin, such as `https://tape.kegler.dev`. Adds the canonical link and `og:url` to the home page, each market page and the terms, the sharing picture to the home page and the market pages, and the structured data to the home page |
 | `VITE_TRADE_MAINNET` | empty | Comma list of venue ids that send orders on a mainnet build, such as `hyperliquid`. Empty means the build only reads |
 | `VITE_WALLETCONNECT_PROJECT_ID` | none | A [Reown](https://cloud.reown.com) project id. Adds the WalletConnect button |
 | `VITE_ORDERLY_BROKER_ID` | none | Orderly broker for mainnet. Orderly trading and deposits on mainnet need it |

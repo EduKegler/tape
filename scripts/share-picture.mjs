@@ -1,4 +1,4 @@
-// Draws public/share.jpg, the picture a link to the home page shows. Run it against a built site: node scripts/share-picture.mjs <origin>
+// Draws public/share.jpg, the picture a link to the home page or to a market shows. Run it against a built site: node scripts/share-picture.mjs <origin>
 // The bars are made up. Every height comes from the seed below, so the picture holds no order book of any exchange.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

@@ -23,16 +23,22 @@ describe('marketHead', () => {
             'Live BTC perp order book on Hyperliquid, with trades, depth and candles. Compare the best bid and ask across venues.',
         },
         { property: 'og:url', content: 'https://tape.example/hyperliquid/BTC' },
-        { name: 'twitter:card', content: 'summary' },
+        { property: 'og:image', content: 'https://tape.example/share.jpg' },
+        { property: 'og:image:width', content: '1200' },
+        { property: 'og:image:height', content: '630' },
+        { property: 'og:image:alt', content: 'Four rings of order book bars, one per venue' },
+        { name: 'twitter:card', content: 'summary_large_image' },
       ],
       links: [{ rel: 'canonical', href: 'https://tape.example/hyperliquid/BTC' }],
     })
   })
 
-  it('leaves out the canonical and og:url when the build names no site', () => {
+  it('leaves out the canonical, og:url and the picture when the build names no site', () => {
     const head = marketHead({ ...btc, network: 'mainnet', site: undefined })
     expect(head.links).toEqual([])
     expect(head.meta).not.toContainEqual(expect.objectContaining({ property: 'og:url' }))
+    expect(head.meta).not.toContainEqual(expect.objectContaining({ property: 'og:image' }))
+    expect(head.meta).toContainEqual({ name: 'twitter:card', content: 'summary' })
   })
 
   it('asks search engines not to index a testnet page and says testnet in its title', () => {

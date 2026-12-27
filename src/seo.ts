@@ -39,11 +39,21 @@ type Page = {
   readonly path: string
   readonly network: Network
   readonly site: string | undefined
+  /** Whether a shared link shows the picture. It needs the site's full address. */
+  readonly picture?: boolean
 }
 
 const titled = (name: string, network: Network): string => `${name} · Tape${network === 'testnet' ? ' testnet' : ''}`
 
-function pageHead({ title, description, path, network, site }: Page) {
+const pictureTags = (site: string): Tag[] => [
+  { property: 'og:image', content: new URL('/share.jpg', site).href },
+  { property: 'og:image:width', content: '1200' },
+  { property: 'og:image:height', content: '630' },
+  { property: 'og:image:alt', content: 'Four rings of order book bars, one per venue' },
+  { name: 'twitter:card', content: 'summary_large_image' },
+]
+
+function pageHead({ title, description, path, network, site, picture = false }: Page) {
   const url = site ? new URL(path, site).href : undefined
   const meta: Tag[] = [
     { title },
@@ -53,7 +63,7 @@ function pageHead({ title, description, path, network, site }: Page) {
     { property: 'og:title', content: title },
     { property: 'og:description', content: description },
     ...(url ? [{ property: 'og:url', content: url }] : []),
-    { name: 'twitter:card', content: 'summary' },
+    ...(picture && site ? pictureTags(site) : [{ name: 'twitter:card', content: 'summary' }]),
     ...(network === 'testnet' ? [{ name: 'robots', content: 'noindex' }] : []),
   ]
   const links: Tag[] = url ? [{ rel: 'canonical', href: url }] : []
@@ -67,6 +77,7 @@ export function marketHead({ venue, venueLabel, base, network, site, listed }: M
     path: marketPath(venue, base),
     network,
     site,
+    picture: true,
   })
 }
 
@@ -81,7 +92,7 @@ export function termsHead(network: Network, site: string | undefined) {
   })
 }
 
-/** The home page is the one page with a sharing picture and with structured data. Both need the site's full address. */
+/** The home page is the one page with structured data, which needs the site's full address. */
 export function homeHead(network: Network, site: string | undefined, tradesOn: string) {
   const { meta, links } = pageHead({
     title: titled('Live BTC order book: compare prices on 4 exchanges', network),
@@ -89,6 +100,7 @@ export function homeHead(network: Network, site: string | undefined, tradesOn: s
     path: '/',
     network,
     site,
+    picture: true,
   })
   if (!site) return { meta, links }
   const webSite = {
@@ -98,14 +110,7 @@ export function homeHead(network: Network, site: string | undefined, tradesOn: s
     url: new URL('/', site).href,
   }
   return {
-    meta: [
-      ...meta.filter((tag) => tag.name !== 'twitter:card'),
-      { property: 'og:image', content: new URL('/share.jpg', site).href },
-      { property: 'og:image:width', content: '1200' },
-      { property: 'og:image:height', content: '630' },
-      { property: 'og:image:alt', content: 'Four rings of order book bars, one per venue' },
-      { name: 'twitter:card', content: 'summary_large_image' },
-    ],
+    meta,
     links,
     scripts: [{ type: 'application/ld+json', children: JSON.stringify(webSite) }],
   }
