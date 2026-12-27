@@ -8,9 +8,20 @@ export const SITE_DESCRIPTION =
 
 const marketPath = (venue: VenueId, base: Base): string => `/${venue}/${base}`
 
-export const SITEMAP_PATHS: readonly string[] = [
-  '/',
-  ...VENUE_IDS.flatMap((venue) => PINNED_BASES.map((base) => marketPath(venue, base))),
+type SitemapEntry = { readonly path: string; readonly lastmod: string }
+
+/**
+ * The day the text a visitor reads on the page last changed: its headings, its description and, on a market page, the
+ * About card. Update it with the text. Prices and styles do not count, and search engines ignore dates that are wrong.
+ */
+const HOME_TEXT_CHANGED = '2026-12-26'
+const MARKET_TEXT_CHANGED = '2026-12-26'
+
+export const SITEMAP: readonly SitemapEntry[] = [
+  { path: '/', lastmod: HOME_TEXT_CHANGED },
+  ...VENUE_IDS.flatMap((venue) =>
+    PINNED_BASES.map((base) => ({ path: marketPath(venue, base), lastmod: MARKET_TEXT_CHANGED })),
+  ),
 ]
 
 type MarketPage = {
@@ -108,8 +119,10 @@ export function notFoundHead(network: Network) {
   return { meta: [{ title: titled('Page not found', network) }] }
 }
 
-export function sitemap(origin: string, paths: readonly string[]): string {
-  const urls = paths.map((path) => `  <url><loc>${new URL(path, origin).href}</loc></url>`)
+export function sitemap(origin: string, entries: readonly SitemapEntry[]): string {
+  const urls = entries.map(
+    ({ path, lastmod }) => `  <url><loc>${new URL(path, origin).href}</loc><lastmod>${lastmod}</lastmod></url>`,
+  )
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

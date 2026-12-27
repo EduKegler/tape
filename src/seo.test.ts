@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toBase } from '@tape/core/ids'
-import { SITEMAP_PATHS, historyHead, homeHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
+import { SITEMAP, historyHead, homeHead, marketHead, notFoundHead, robots, sitemap, termsHead } from './seo'
 
 const btc = { venue: 'hyperliquid', venueLabel: 'Hyperliquid', base: toBase('BTC'), listed: true } as const
 
@@ -135,13 +135,18 @@ describe('notFoundHead', () => {
 })
 
 describe('sitemap', () => {
-  it('lists each path as an absolute URL on the origin it was asked from', () => {
-    expect(sitemap('https://tape.example', ['/hyperliquid/BTC', '/dydx/ETH'])).toBe(
+  it('lists each path as an absolute URL on the origin it was asked from, with the day its text last changed', () => {
+    expect(
+      sitemap('https://tape.example', [
+        { path: '/', lastmod: '2026-01-02' },
+        { path: '/dydx/ETH', lastmod: '2026-03-04' },
+      ]),
+    ).toBe(
       [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-        '  <url><loc>https://tape.example/hyperliquid/BTC</loc></url>',
-        '  <url><loc>https://tape.example/dydx/ETH</loc></url>',
+        '  <url><loc>https://tape.example/</loc><lastmod>2026-01-02</lastmod></url>',
+        '  <url><loc>https://tape.example/dydx/ETH</loc><lastmod>2026-03-04</lastmod></url>',
         '</urlset>',
         '',
       ].join('\n'),
@@ -149,7 +154,7 @@ describe('sitemap', () => {
   })
 
   it('points at the home page, then at BTC, ETH and SOL on each of the four venues', () => {
-    expect(SITEMAP_PATHS).toEqual([
+    expect(SITEMAP.map(({ path }) => path)).toEqual([
       '/',
       '/binance/BTC',
       '/binance/ETH',
@@ -164,6 +169,15 @@ describe('sitemap', () => {
       '/orderly/ETH',
       '/orderly/SOL',
     ])
+  })
+})
+
+describe('SITEMAP', () => {
+  it('dates every page with a real day that is not in the future', () => {
+    for (const { lastmod } of SITEMAP) {
+      expect(new Date(lastmod).toISOString().slice(0, 10)).toBe(lastmod)
+      expect(Date.parse(lastmod)).toBeLessThanOrEqual(Date.now())
+    }
   })
 })
 
