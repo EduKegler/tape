@@ -23,6 +23,8 @@ export interface VenueAdapter {
   parse: (raw: string, symbols: SymbolLookup) => readonly VenueEvent[]
   /** 24h numbers, display only. */
   fetchStats: (base: Base, fetch: typeof globalThis.fetch, signal?: AbortSignal) => Promise<MarketStats>
+  /** The latest trade, or null for a market with none. Only on a venue whose socket sends no trade until the next one. */
+  fetchLastTrade?: (base: Base, fetch: typeof globalThis.fetch, signal?: AbortSignal) => Promise<RawTrade | null>
   fetchCandles: (
     base: Base,
     interval: Interval,

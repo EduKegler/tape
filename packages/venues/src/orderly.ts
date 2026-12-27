@@ -3,7 +3,7 @@ import type { Base, Interval, Network } from '@tape/core/ids'
 import { isRecord, parseExactJson } from '@tape/core/json'
 import { readOrderlyMarket, readOrderlyMarkets } from './markets'
 import { VenueParseError, chartBar, getExactJson, readReply } from './types'
-import type { RawLevel, StreamTarget, VenueAdapter } from './types'
+import type { RawLevel, RawTrade, StreamTarget, VenueAdapter } from './types'
 import { isPairs, isText } from './wire'
 
 const symbolOf = (base: Base) => `PERP_${base}_USDC`
@@ -21,6 +21,12 @@ interface WireTrade {
   size: string
   side: 'BUY' | 'SELL'
 }
+interface RestTrade {
+  executed_price: string
+  executed_quantity: string
+  executed_timestamp: string
+  side: 'BUY' | 'SELL'
+}
 interface WireKline {
   open: string
   close: string
@@ -34,6 +40,12 @@ type Fields = Record<string, unknown>
 const isBook = (book: Fields): book is Fields & WireBook => isPairs(book.bids) && isPairs(book.asks)
 const isTrade = (trade: Fields): trade is Fields & WireTrade =>
   isText(trade.price) && isText(trade.size) && (trade.side === 'BUY' || trade.side === 'SELL')
+const isRestTrade = (trade: unknown): trade is RestTrade =>
+  isRecord(trade)
+  && [trade.executed_price, trade.executed_quantity, trade.executed_timestamp].every(isText)
+  && (trade.side === 'BUY' || trade.side === 'SELL')
+const isRestTrades = (reply: unknown): reply is { data: { rows: RestTrade[] } } =>
+  isRecord(reply) && isRecord(reply.data) && Array.isArray(reply.data.rows) && reply.data.rows.every(isRestTrade)
 const isKline = (kline: Fields): kline is Fields & WireKline =>
   [kline.open, kline.close, kline.high, kline.low, kline.volume, kline.startTime].every(isText)
 
@@ -61,6 +73,15 @@ const isBars = (
   reply: unknown,
 ): reply is { t: string[]; o: string[]; h: string[]; l: string[]; c: string[]; v: string[] } =>
   isRecord(reply) && [reply.t, reply.o, reply.h, reply.l, reply.c, reply.v].every(isTexts)
+
+/** Orderly gives a trade no id, and can write one number as 1591.5 or 1591.50. */
+const rawTrade = (time: number, px: string, qty: string, side: 'BUY' | 'SELL'): RawTrade => ({
+  id: `${time}:${Number(px)}:${Number(qty)}:${side}`,
+  px,
+  qty,
+  side: side === 'BUY' ? 'buy' : 'sell',
+  time,
+})
 
 function topicOf(target: StreamTarget): string {
   const symbol = target.spec.venueSymbol
@@ -112,23 +133,8 @@ export function orderly(network: Network): VenueAdapter {
       const time = Number(message.ts)
       if (stream === 'orderbook' && isBook(data))
         return [{ kind: 'book-snapshot', market, bids: data.bids, asks: data.asks, time }]
-      if (stream === 'trade' && isTrade(data)) {
-        return [
-          {
-            kind: 'trades',
-            market,
-            trades: [
-              {
-                id: `${message.ts}:${data.price}:${data.size}:${data.side}`,
-                px: data.price,
-                qty: data.size,
-                side: data.side === 'BUY' ? 'buy' : 'sell',
-                time,
-              },
-            ],
-          },
-        ]
-      }
+      if (stream === 'trade' && isTrade(data))
+        return [{ kind: 'trades', market, trades: [rawTrade(time, data.price, data.size, data.side)] }]
       if (stream.startsWith('kline_') && isKline(data)) {
         const interval = intervalOf(stream.slice('kline_'.length))
         if (!interval) return []
@@ -159,6 +165,13 @@ export function orderly(network: Network): VenueAdapter {
         fundingRate: Number(stats.est_funding_rate) / Number(info.data.funding_period),
         indexPrice: Number(stats.index_price),
       }
+    },
+
+    async fetchLastTrade(base, fetch, signal) {
+      const url = `${rest}/public/market_trades?symbol=${symbolOf(base)}&limit=1`
+      const [last] = (await getExactJson(fetch, url, isRestTrades, { signal: signal ?? null })).data.rows
+      if (!last) return null
+      return rawTrade(Number(last.executed_timestamp), last.executed_price, last.executed_quantity, last.side)
     },
 
     async fetchCandles(base, interval, fetch, signal) {

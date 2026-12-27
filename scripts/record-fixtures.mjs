@@ -85,6 +85,7 @@ const venues = {
       'info-SOL': `https://${host.orderly.rest}/v1/public/info/PERP_SOL_USDC`,
       'info-missing': `https://${host.orderly.rest}/v1/public/info/PERP_NOTAMARKET_USDC`,
       futures: `https://${host.orderly.rest}/v1/public/futures/PERP_BTC_USDC`,
+      trades: `https://${host.orderly.rest}/v1/public/market_trades?symbol=PERP_BTC_USDC&limit=1`,
       history: `https://${host.orderly.rest}/v1/tv/history?symbol=PERP_BTC_USDC&resolution=1&from=${Math.floor(Date.now() / 1000) - 300}&to=${Math.floor(Date.now() / 1000)}`,
     },
   },
