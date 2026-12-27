@@ -1,5 +1,5 @@
 import { TEST_SITE as SITE } from './builds'
-import { expect, openMarket, test } from './fixtures'
+import { expect, openMarket, panel, test } from './fixtures'
 
 test('robots.txt names the sitemap, which lists the home page and the pinned markets of each venue', async ({
   request,
@@ -82,7 +82,46 @@ test('each sitemap URL answers itself, and the default interval redirects to it'
   expect(`${target.pathname}${target.search}`).toBe('/hyperliquid/BTC')
 })
 
-test('a trailing slash redirects for good and keeps the query, the old address of the home page too, while history still redirects for now', async ({
+test('every sitemap address answers 200, and so do markets outside it, with nothing asking engines to skip them', async ({
+  request,
+  baseURL,
+}) => {
+  const body = await (await request.get('/sitemap.xml')).text()
+  const listed = Array.from(body.matchAll(/<loc>(.*?)<\/loc>/g), ([, address = '']) => address.replace(baseURL!, ''))
+  expect(listed).toHaveLength(13)
+  for (const path of [...listed, '/hyperliquid/DOGE', '/hyperliquid/kPEPE', '/hyperliquid/xyz:TSLA']) {
+    const answer = await request.get(path, { maxRedirects: 0 })
+    expect(answer.status(), path).toBe(200)
+    expect(answer.headers(), path).not.toHaveProperty('x-robots-tag')
+    expect(await answer.text(), path).not.toContain('noindex')
+  }
+})
+
+test('a symbol the venue does not list answers 404 and asks engines to skip it', async ({ request }) => {
+  for (const path of [
+    '/binance/NAOEXISTE',
+    '/hyperliquid/NAOEXISTE',
+    '/dydx/NAOEXISTE',
+    '/orderly/NAOEXISTE',
+    '/dydx/BTC-USD',
+  ]) {
+    const answer = await request.get(path)
+    expect(answer.status(), path).toBe(404)
+    expect(answer.headers()['x-robots-tag'], path).toBe('noindex')
+    expect(answer.headers()['content-security-policy'], path).toContain("script-src 'self' 'nonce-")
+  }
+})
+
+test('a market listed after the names were recorded answers 404 and still opens in a browser', async ({ page }) => {
+  // The replay lists PNUT, which Hyperliquid delisted before src/market-names.json was written.
+  const answer = await page.goto('/hyperliquid/PNUT')
+  expect(answer?.status()).toBe(404)
+  await expect(page.getByText('Order sizes use increments of 0.1 PNUT.')).toBeVisible()
+  await expect(panel(page, 'Order book')).toBeVisible()
+  await expect(page).toHaveTitle('PNUT on Hyperliquid · Live order book · Tape')
+})
+
+test('a trailing slash, the old address of the home page and the wrong letter case redirect for good and keep the query, while history still redirects for now', async ({
   request,
   baseURL,
 }) => {
@@ -102,6 +141,13 @@ test('a trailing slash redirects for good and keeps the query, the old address o
   expect(await answer('/landing')).toEqual([308, '/'])
   expect(await answer('/landing?fps')).toEqual([308, '/?fps'])
   expect(await answer('/landing/?utm_source=a%20b')).toEqual([308, '/?utm_source=a%20b'])
+
+  expect(await answer('/hyperliquid/btc?interval=5m&utm_source=a%20b')).toEqual([
+    308,
+    '/hyperliquid/BTC?interval=5m&utm_source=a%20b',
+  ])
+  expect(await answer('/orderly/btc')).toEqual([308, '/orderly/BTC'])
+  expect(await answer('/hyperliquid/KPEPE')).toEqual([308, '/hyperliquid/kPEPE'])
 
   expect(await answer('/history')).toEqual([307, '/history?venue=all&kind=all&totals=venue'])
 })

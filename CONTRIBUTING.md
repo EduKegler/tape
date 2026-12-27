@@ -32,6 +32,7 @@ pnpm preview # serves the last build with wrangler dev, in workerd, the runtime 
 pnpm fixtures # re-record venue fixtures from mainnet, NETWORK=testnet for the testnets
 pnpm fixtures:history # re-record trade history fixtures
 RECORD_WRITES=dydx pnpm fixtures:writes # re-record one venue's testnet write replies, Hyperliquid also takes RECORD_WRITES_HL_KEY_FILE
+pnpm market-names # re-record the markets the server answers with 200, see docs/deploy.md
 node scripts/capture.mjs # screenshot and social preview from a running preview server
 ```
 
