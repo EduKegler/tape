@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { addMissingFiles, lastRelease } from './previous-assets.ts'
-import type { SavedRelease } from './previous-assets.ts'
+import { addMissingFiles, lastRelease, oneDeployBecause } from './previous-release.ts'
+import type { Rollout, SavedRelease } from './previous-release.ts'
 
 const TAPE = 1
 const FORK = 2
@@ -76,5 +76,30 @@ describe('addMissingFiles', () => {
     expect(readdirSync(build).sort()).toEqual(['fonts', 'index-new.js', 'index-old.js', 'long-same.js'])
     expect(readFileSync(join(build, 'long-same.js'), 'utf8')).toBe('new')
     expect(readFileSync(join(build, 'index-old.js'), 'utf8')).toBe('old')
+  })
+})
+
+describe('oneDeployBecause', () => {
+  const ready: Rollout = {
+    savedServer: true,
+    site: 'https://tape.test',
+    newFiles: 55,
+    savedRun: '7',
+    liveRun: '7',
+  }
+
+  it('lets the previous page go first when the site still runs it and there are files to add', () => {
+    expect(oneDeployBecause(ready)).toBeNull()
+  })
+
+  it('never puts a saved release back on a site that runs another one, such as after a rollback', () => {
+    expect(oneDeployBecause({ ...ready, liveRun: '6' })).toContain('the site runs 6')
+    expect(oneDeployBecause({ ...ready, liveRun: undefined })).toContain('no tag')
+  })
+
+  it('needs the saved server, an address to check and a new file', () => {
+    expect(oneDeployBecause({ ...ready, savedServer: false })).toContain('server')
+    expect(oneDeployBecause({ ...ready, site: undefined })).toContain('VITE_SITE_URL')
+    expect(oneDeployBecause({ ...ready, newFiles: 0 })).toContain('no new file')
   })
 })

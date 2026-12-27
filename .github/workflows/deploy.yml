@@ -102,24 +102,40 @@ jobs:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
           POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
-      - name: this build's own files, for the next deploy
-        run: cp -R .output/public/assets "$RUNNER_TEMP/assets"
-      - name: the previous release's files, for the pages it already served
+      - name: this release without what it carries, for the next deploy
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          cp -R .output/server .output/public/assets "$RUNNER_TEMP/release"
+      - name: the previous release, whose files this one carries
+        id: previous
         env:
           GH_TOKEN: ${{ github.token }}
           NETWORK: ${{ inputs.network }}
-        run: node scripts/previous-assets.ts "assets-$NETWORK" .output/public/assets
-      - id: release
-        run: pnpm exec wrangler deploy -c .output/server/wrangler.json
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/previous-release.ts "assets-$NETWORK" .output "$RUNNER_TEMP/previous"
+      - name: the previous page again, with the new files next to its own
+        if: steps.previous.outputs.run
+        run: pnpm exec wrangler deploy -c "$RUNNER_TEMP/previous/server/wrangler.json" --tag "$PREVIOUS_RUN"
+        env:
+          PREVIOUS_RUN: ${{ steps.previous.outputs.run }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - name: wait until the site has every new file
+        if: steps.previous.outputs.run
+        run: node scripts/wait-for-files.ts "$RUNNER_TEMP/previous/new-files.json"
+      - name: the new page
+        id: release
+        run: pnpm exec wrangler deploy -c .output/server/wrangler.json --tag "$GITHUB_RUN_ID"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      - name: save this build's files, also when a newer deploy cancels the job right after the release
+      - name: save this release, also when a newer deploy cancels the job right after it
         if: always() && steps.release.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: assets-${{ inputs.network }}
-          path: ${{ runner.temp }}/assets
+          path: ${{ runner.temp }}/release
           if-no-files-found: error
           retention-days: 90
           overwrite: true
