@@ -11,10 +11,10 @@ const marketPath = (venue: VenueId, base: Base): string => `/${venue}/${base}`
 type SitemapEntry = { readonly path: string; readonly lastmod: string }
 
 /**
- * The day the text a visitor reads on the page last changed: its headings, its description and, on a market page, the
+ * The day the text a visitor reads on the page last changed: its title, headings, description and, on a market page, the
  * About card. Update it with the text. Prices and styles do not count, and search engines ignore dates that are wrong.
  */
-const HOME_TEXT_CHANGED = '2026-12-26'
+const HOME_TEXT_CHANGED = '2026-12-27'
 const MARKET_TEXT_CHANGED = '2026-12-26'
 
 export const SITEMAP: readonly SitemapEntry[] = [
@@ -84,7 +84,7 @@ export function termsHead(network: Network, site: string | undefined) {
 /** The home page is the one page with a sharing picture and with structured data. Both need the site's full address. */
 export function homeHead(network: Network, site: string | undefined, tradesOn: string) {
   const { meta, links } = pageHead({
-    title: titled('Compare BTC on four venues, live', network),
+    title: titled('Live BTC order book: compare prices on 4 exchanges', network),
     description: `Compare BTC, ETH and SOL on Binance, Hyperliquid, dYdX and Orderly, live. Open one order book at a time. Trade on ${tradesOn} with orders signed in your browser.`,
     path: '/',
     network,

@@ -61,11 +61,11 @@ describe('homeHead', () => {
       'Compare BTC, ETH and SOL on Binance, Hyperliquid, dYdX and Orderly, live. Open one order book at a time. Trade on Hyperliquid with orders signed in your browser.'
     expect(links).toEqual([{ rel: 'canonical', href: 'https://tape.example/' }])
     expect(meta).toEqual([
-      { title: 'Compare BTC on four venues, live · Tape' },
+      { title: 'Live BTC order book: compare prices on 4 exchanges · Tape' },
       { name: 'description', content: description },
       { property: 'og:type', content: 'website' },
       { property: 'og:site_name', content: 'Tape' },
-      { property: 'og:title', content: 'Compare BTC on four venues, live · Tape' },
+      { property: 'og:title', content: 'Live BTC order book: compare prices on 4 exchanges · Tape' },
       { property: 'og:description', content: description },
       { property: 'og:url', content: 'https://tape.example/' },
       { property: 'og:image', content: 'https://tape.example/share.jpg' },
