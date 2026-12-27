@@ -64,7 +64,7 @@ function Ticker({ venue, base }: { venue: VenueId; base: Base }) {
   const spec = useQuery(marketQuery(venue, base)).data
   const awaitsPerpStats = !daily && venue !== 'binance'
   return (
-    <div className="contents min-w-0 items-baseline gap-3 sm:flex">
+    <div className="contents min-w-0 items-baseline gap-3 sm:order-last sm:flex sm:basis-full lg:order-0 lg:basis-auto">
       <dl className="grid min-w-0 basis-full grid-cols-[repeat(3,auto)] items-baseline justify-start gap-5 text-sm min-[26rem]:flex min-[26rem]:flex-wrap sm:basis-auto lg:h-11.5 lg:overflow-hidden">
         <div>
           <dt className="sr-only">Last price</dt>
