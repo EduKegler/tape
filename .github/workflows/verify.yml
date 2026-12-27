@@ -157,6 +157,7 @@ jobs:
         network: [mainnet, testnet]
     uses: ./.github/workflows/deploy.yml
     permissions:
+      actions: read
       contents: read
       deployments: read
     with:
