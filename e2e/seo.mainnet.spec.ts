@@ -20,6 +20,21 @@ test('robots.txt names the sitemap, which lists the home page and the pinned mar
   expect(body).not.toContain('landing')
 })
 
+test('llms.txt is plain text whose links to Tape all answer, and robots.txt and the sitemap leave it out', async ({
+  request,
+}) => {
+  const answer = await request.get('/llms.txt', { maxRedirects: 0 })
+  expect(answer.status()).toBe(200)
+  expect(answer.headers()['content-type']).toBe('text/plain; charset=utf-8')
+  const text = await answer.text()
+  expect(text).toMatch(/^# Tape\n\n> /)
+  const paths = Array.from(text.matchAll(/\(https:\/\/tape\.kegler\.dev(\/[^)]*)\)/g), ([, path = '']) => path)
+  expect(paths).toHaveLength(6)
+  for (const path of paths) expect((await request.get(path, { maxRedirects: 0 })).status(), path).toBe(200)
+  for (const path of ['/robots.txt', '/sitemap.xml'])
+    expect(await (await request.get(path)).text(), path).not.toContain('llms')
+})
+
 test('the home page can be indexed, points at itself and has a picture to share', async ({ page, request }) => {
   const answer = await request.get('/', { maxRedirects: 0 })
   expect(answer.status()).toBe(200)
