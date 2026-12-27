@@ -25,31 +25,39 @@ const totalShift = (page: Page) =>
     window.takeShifts().reduce((total, shift) => total + ('value' in shift ? Number(shift.value) : 0), 0),
   )
 
+const SIZES = [
+  { width: 390, height: 844 },
+  { width: 640, height: 844 },
+  { width: 768, height: 844 },
+  { width: 844, height: 390 },
+]
+
 // Only Chromium reports layout shifts and opens a page as a phone.
 if ((process.env.E2E_BROWSER ?? 'chromium') === 'chromium')
-  test.describe('on a phone', () => {
-    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  for (const viewport of SIZES)
+    test.describe(`on a ${viewport.width}×${viewport.height} touch screen`, () => {
+      test.use({ hasTouch: true, isMobile: true, viewport })
 
-    for (const venue of VENUE_IDS)
-      test(`the ${venue} page keeps its place while the data lands`, async ({ page }) => {
-        const reads = deferred<null>()
-        await page.route(
-          (url) => url.hostname !== '127.0.0.1',
-          async (route) => {
-            await reads.promise
-            await route.fallback()
-          },
-        )
-        await watchShifts(page)
-        await page.goto(`/${venue}/BTC?interval=1m`)
-        await expect(panel(page, 'Order book').getByText(/^Spread .* bps$/)).toBeVisible()
-        const waiting = page.getByRole('banner').getByRole('definition').filter({ hasText: /^—$/ })
-        await expect(waiting).toHaveCount(2)
+      for (const venue of VENUE_IDS)
+        test(`the ${venue} page keeps its place while the data lands`, async ({ page }) => {
+          const reads = deferred<null>()
+          await page.route(
+            (url) => url.hostname !== '127.0.0.1',
+            async (route) => {
+              await reads.promise
+              await route.fallback()
+            },
+          )
+          await watchShifts(page)
+          await page.goto(`/${venue}/BTC?interval=1m`)
+          await expect(panel(page, 'Order book').getByText(/^Spread .* bps$/)).toBeVisible()
+          const waiting = page.getByRole('banner').getByRole('definition').filter({ hasText: /^—$/ })
+          await expect(waiting).toHaveCount(2)
 
-        reads.resolve(null)
-        await expect(waiting).toHaveCount(0)
-        await expect(panel(page, 'Chart').getByLabel('Latest candle')).toBeAttached()
-        await expect(panel(page, 'Order ticket').getByText('Loading market rules…')).toHaveCount(0)
-        expect(await totalShift(page)).toBeLessThanOrEqual(GOOD_CLS)
-      })
-  })
+          reads.resolve(null)
+          await expect(waiting).toHaveCount(0)
+          await expect(panel(page, 'Chart').getByLabel('Latest candle')).toBeAttached()
+          await expect(panel(page, 'Order ticket').getByText('Loading market rules…')).toHaveCount(0)
+          expect(await totalShift(page)).toBeLessThanOrEqual(GOOD_CLS)
+        })
+    })
