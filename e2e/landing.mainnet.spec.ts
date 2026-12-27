@@ -66,7 +66,7 @@ test('the logo of a market opens the page without a reload, and its button goes 
   await page.getByRole('link', { name: 'Tape' }).click()
   await expect(page).toHaveURL(/:\d+\/$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Same coin. Four prices.')
-  await expect(page).toHaveTitle('Compare BTC on four venues, live · Tape')
+  await expect(page).toHaveTitle('Live BTC order book: compare prices on 4 exchanges · Tape')
   await expect(page.locator('[data-stage="live"]')).toBeAttached()
   await expect(prices(page).getByText('Live', { exact: true })).toHaveCount(4)
   await page.getByRole('link', { name: 'Open the order book' }).first().click()
