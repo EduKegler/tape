@@ -416,6 +416,76 @@ describe('hub', () => {
     hub.dispose()
   })
 
+  describe("Orderly's last trade", () => {
+    const market = marketKey('orderly', 'BTC' as Base)
+    const topic = { kind: 'trades', market } as const
+    const openedAt = Date.UTC(2026, 11, 27, 13)
+    const live = (time: number, price: string) =>
+      `{"topic":"PERP_BTC_USDC@trade","ts":${time},"data":{"symbol":"PERP_BTC_USDC","price":${price},"size":0.01,"side":"SELL"}}`
+    const read = (time: number, price: string) =>
+      new Response(
+        `{"success":true,"data":{"rows":[{"symbol":"PERP_BTC_USDC","side":"BUY","executed_price":${price},"executed_quantity":0.02,"executed_timestamp":${time}}]},"timestamp":${openedAt}}`,
+      )
+    const open = async (answer: () => Promise<Response>) => {
+      vi.setSystemTime(openedAt)
+      const { hub, sockets } = setup({
+        openAtOnce: false,
+        fetch: (input, init) =>
+          (input instanceof Request ? input.url : input.toString()).includes('/public/market_trades')
+            ? answer()
+            : recordedFetch(input, init),
+      })
+      const tab = openTab(hub, 'a')
+      tab.want([topic])
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(tab.frames.size).toBe(0)
+      sockets[0]!.onopen!()
+      return {
+        hub,
+        tab,
+        trade: (raw: string) => sockets[0]!.onmessage!(raw),
+        shown: async () => {
+          await vi.advanceTimersByTimeAsync(200)
+          return tab.frames.get(topicKey(topic)) as TradesFrame | undefined
+        },
+      }
+    }
+
+    it('shows before the socket sends one, and a live trade replaces it', async () => {
+      const { hub, trade, shown } = await open(async () => read(openedAt - 420_000, '49757.5'))
+      expect(await shown()).toMatchObject({ last: '49,757.5', lastSide: 'buy' })
+
+      trade(live(openedAt + 1000, '49770.1'))
+      expect(await shown()).toMatchObject({ last: '49,770.1', lastSide: 'sell' })
+      hub.dispose()
+    })
+
+    it('never covers a newer live trade when its answer comes late', async () => {
+      let answer: (reply: Response) => void = () => {}
+      const { hub, trade, shown } = await open(() => new Promise<Response>((resolve) => (answer = resolve)))
+      trade(live(openedAt + 1000, '49770.1'))
+      expect(await shown()).toMatchObject({ last: '49,770.1' })
+
+      answer(read(openedAt - 420_000, '49757.5'))
+      expect(await shown()).toMatchObject({ last: '49,770.1', rows: [{ px: '49,770.1' }, { px: '49,757.5' }] })
+      hub.dispose()
+    })
+
+    it.each([
+      ['a refusal', async () => new Response('', { status: 429 })],
+      ['a lost connection', () => Promise.reject(new Error('down'))],
+    ])('leaves the page waiting for the socket after %s, with no error', async (_, answer) => {
+      const { hub, tab, trade, shown } = await open(answer)
+      expect((await shown())?.last ?? '').toBe('')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(tab.stats?.readErrors).toEqual([])
+
+      trade(live(openedAt + 1000, '49770.1'))
+      expect(await shown()).toMatchObject({ last: '49,770.1' })
+      hub.dispose()
+    })
+  })
+
   it('keeps the Binance chart live and its age current while the book resyncs', async () => {
     const { hub, sockets } = setup()
     const tab = openTab(hub, 'a')

@@ -150,6 +150,38 @@ async function replay(venue: VenueId) {
   return { sync, trades, candles }
 }
 
+describe("Orderly's latest trade", () => {
+  const answering =
+    (text: string, status = 200): typeof fetch =>
+    async () =>
+      new Response(text, { status })
+  const reply = (rows: string) => `{"success":true,"data":{"rows":[${rows}]},"timestamp":1798376984000}`
+
+  it('is the same trade the socket sends, also when one of them pads a price with zeros', async () => {
+    const { lookup } = await specsOf('orderly')
+    const [event] = VENUES.orderly.parse(
+      '{"topic":"PERP_BTC_USDC@trade","ts":1798376671558,"data":{"symbol":"PERP_BTC_USDC","price":49770,"size":0.0050,"side":"SELL"}}',
+      lookup,
+    )
+    const read = await VENUES.orderly.fetchLastTrade!(
+      BTC,
+      answering(
+        reply(
+          '{"symbol":"PERP_BTC_USDC","side":"SELL","executed_price":49770.0,"executed_quantity":0.005,"executed_timestamp":1798376671558}',
+        ),
+      ),
+    )
+    expect(read).toMatchObject({ px: '49770.0', qty: '0.005', side: 'sell', time: 1798376671558 })
+    expect(event).toMatchObject({ kind: 'trades', trades: [{ id: read!.id }] })
+  })
+
+  it('is null for a market that never traded, and fails on a reply it cannot read', async () => {
+    expect(await VENUES.orderly.fetchLastTrade!(BTC, answering(reply('')))).toBeNull()
+    await expect(VENUES.orderly.fetchLastTrade!(BTC, answering(reply('{"side":"BUY"}')))).rejects.toThrow('unreadable')
+    await expect(VENUES.orderly.fetchLastTrade!(BTC, answering('', 429))).rejects.toThrow('429')
+  })
+})
+
 describe('a market the venue does not list', () => {
   const answering =
     (status: number, body: unknown): typeof fetch =>

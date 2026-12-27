@@ -59,7 +59,7 @@ interface HubInspection {
   readonly phases: Readonly<Record<string, BookSync['phase']>>
 }
 
-const SNAPSHOT_TIMEOUT_MS = 8_000
+const READ_TIMEOUT_MS = 8_000
 const FLUSH_MS = 100
 const TICK_MS = 1000
 const SPEC_RETRY_MS = 5000
@@ -234,9 +234,9 @@ export function createHub(deps: HubDeps): Hub {
     flush()
   }
 
-  function followsBook(state: MarketState): boolean {
-    const conn = venues[state.venue].conn
-    return conn.s === 'open' && conn.subscribed.has(streamKey(state.key, 'book'))
+  function follows(key: MarketKey, channel: 'book' | 'trades'): boolean {
+    const conn = venues[splitMarketKey(key).venue].conn
+    return conn.s === 'open' && conn.subscribed.has(streamKey(key, channel))
   }
 
   function stopBooks(keys: readonly StreamKey[]): void {
@@ -264,7 +264,7 @@ export function createHub(deps: HubDeps): Hub {
     if (!spec || venueState.adapter.book.protocol !== 'rest-snapshot-sequenced') return
     const waiting = () => state.sync.phase === 'awaiting-snapshot' && state.sync.epoch === epoch
     venueState.adapter.book
-      .fetchSnapshot(spec, deps.fetch, AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS))
+      .fetchSnapshot(spec, deps.fetch, AbortSignal.timeout(READ_TIMEOUT_MS))
       .then((snap) => {
         readErrors.delete(state.key)
         feedBook(state, {
@@ -286,7 +286,7 @@ export function createHub(deps: HubDeps): Hub {
     try {
       switch (event.kind) {
         case 'book-snapshot':
-          if (!followsBook(state)) return
+          if (!follows(state.key, 'book')) return
           feedBook(state, {
             kind: 'snapshot',
             bids: toLevels(event.bids, spec),
@@ -295,7 +295,7 @@ export function createHub(deps: HubDeps): Hub {
           })
           return
         case 'book-delta':
-          if (!followsBook(state)) return
+          if (!follows(state.key, 'book')) return
           feedBook(state, {
             kind: 'delta',
             bids: toLevels(event.bids, spec),
@@ -319,6 +319,19 @@ export function createHub(deps: HubDeps): Hub {
       if (!(error instanceof DecimalError)) throw error
       if (event.kind === 'book-snapshot' || event.kind === 'book-delta')
         feedBook(state, { kind: 'reset', reason: 'corrupt' })
+    }
+  }
+
+  function fetchLastTrades(venue: VenueId, added: readonly StreamTarget[]): void {
+    const { adapter } = venues[venue]
+    for (const { spec, channel } of added) {
+      if (channel !== 'trades') continue
+      adapter
+        .fetchLastTrade?.(spec.base, deps.fetch, AbortSignal.timeout(READ_TIMEOUT_MS))
+        .then((trade) => {
+          if (trade && follows(spec.key, 'trades')) apply({ kind: 'trades', market: spec.key, trades: [trade] }, spec)
+        })
+        .catch(() => {})
     }
   }
 
@@ -372,10 +385,12 @@ export function createHub(deps: HubDeps): Hub {
           if (state.venue === venue) feedBook(state, { kind: 'reset', reason: 'stopped' })
         return
       }
-      case 'subscribe':
-        for (const frame of venueState.adapter.subscribeFrames(targets(venue, effect.streams)))
-          venueState.socket?.send(frame)
+      case 'subscribe': {
+        const added = targets(venue, effect.streams)
+        for (const frame of venueState.adapter.subscribeFrames(added)) venueState.socket?.send(frame)
+        fetchLastTrades(venue, added)
         return
+      }
       case 'unsubscribe':
         for (const frame of venueState.adapter.unsubscribeFrames(targets(venue, effect.streams)))
           venueState.socket?.send(frame)

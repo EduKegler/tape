@@ -28,6 +28,7 @@ const ROUTES: [RegExp, string][] = [
   [/orderly\.org\/v1\/public\/info\/PERP_SOL_USDC/, 'orderly.info-SOL.json'],
   [/orderly\.org\/v1\/public\/info\/PERP_/, 'orderly.info-missing.json'],
   [/orderly\.org\/v1\/public\/futures/, 'orderly.futures.json'],
+  [/orderly\.org\/v1\/public\/market_trades/, 'orderly.trades.json'],
   [/orderly\.org\/v1\/tv\/history/, 'orderly.history.json'],
 ]
 

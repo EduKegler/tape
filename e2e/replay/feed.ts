@@ -15,6 +15,7 @@ const REST_RECORDING: readonly [RegExp, string][] = [
   [/\/v1\/public\/info\/PERP_SOL_USDC/, 'orderly.info-SOL.json'],
   [/\/v1\/public\/info\/PERP_/, 'orderly.info-missing.json'],
   [/\/v1\/public\/futures/, 'orderly.futures.json'],
+  [/\/v1\/public\/market_trades/, 'orderly.trades.json'],
   [/\/v1\/tv\/history/, 'orderly.history.json'],
 ]
 
