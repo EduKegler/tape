@@ -16,6 +16,7 @@ test('robots.txt names the sitemap, which lists the home page and the pinned mar
   expect(listed[0]).toBe(`${baseURL}/`)
   expect(listed).toContain(`${baseURL}/hyperliquid/BTC`)
   expect(listed).toContain(`${baseURL}/orderly/SOL`)
+  expect(body.match(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod><\/url>/g)).toHaveLength(13)
   expect(body).not.toContain('landing')
 })
 
