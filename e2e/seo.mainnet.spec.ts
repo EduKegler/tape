@@ -48,13 +48,34 @@ test('the home page can be indexed, points at itself and has a picture to share'
   expect((await picture.body()).length).toBeLessThan(300_000)
 })
 
-test('only the home page has a sharing picture and structured data', async ({ request }) => {
-  for (const path of ['/hyperliquid/BTC', '/terms']) {
-    const body = await (await request.get(path)).text()
-    expect(body).toContain('content="summary"')
-    expect(body).not.toContain('og:image')
-    expect(body).not.toContain('ld+json')
+test('a market page of each venue shares the picture of the home page, and the terms have none', async ({
+  request,
+}) => {
+  const read = async (path: string) => (await request.get(path)).text()
+  for (const path of ['/binance/BTC', '/hyperliquid/ETH', '/dydx/SOL', '/orderly/BTC']) {
+    const body = await read(path)
+    expect(body, path).toContain(`<meta property="og:image" content="${SITE}/share.jpg"`)
+    expect(body, path).toContain('content="summary_large_image"')
+    expect(body, path).not.toContain('ld+json')
   }
+  const terms = await read('/terms')
+  expect(terms).toContain('content="summary"')
+  expect(terms).not.toContain('og:image')
+  expect(terms).not.toContain('ld+json')
+})
+
+test('every page links the home-screen icon, and both icons that are not SVG are served', async ({ request }) => {
+  for (const path of ['/', '/dydx/BTC', '/history', '/terms', '/nothing/here'])
+    expect(await (await request.get(path)).text(), path).toContain(
+      '<link rel="apple-touch-icon" href="/apple-touch-icon.png"',
+    )
+
+  const touch = await request.get('/apple-touch-icon.png')
+  expect(touch.status()).toBe(200)
+  expect(touch.headers()['content-type']).toBe('image/png')
+  const icon = await request.get('/favicon.ico')
+  expect(icon.status()).toBe(200)
+  expect(icon.headers()['content-type']).toMatch(/^image\/(x-icon|vnd\.microsoft\.icon)$/)
 })
 
 test('a market page names its market in an H1 and describes it, with nothing asking engines to skip it', async ({
