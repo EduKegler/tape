@@ -62,9 +62,10 @@ function Ticker({ venue, base }: { venue: VenueId; base: Base }) {
   const stats = useQuery(statsQuery(venue, base))
   const daily = stats.data
   const spec = useQuery(marketQuery(venue, base)).data
+  const awaitsPerpStats = !daily && venue !== 'binance'
   return (
-    <div className="flex min-w-0 items-baseline gap-3">
-      <dl className="flex min-w-0 flex-wrap items-baseline gap-5 text-sm lg:h-11.5 lg:overflow-hidden">
+    <div className="contents min-w-0 items-baseline gap-3 sm:flex">
+      <dl className="grid min-w-0 basis-full grid-cols-[repeat(3,auto)] items-baseline justify-start gap-5 text-sm min-[26rem]:flex min-[26rem]:flex-wrap sm:basis-auto lg:h-11.5 lg:overflow-hidden">
         <div>
           <dt className="sr-only">Last price</dt>
           <dd
@@ -89,6 +90,12 @@ function Ticker({ venue, base }: { venue: VenueId; base: Base }) {
         {daily?.indexPrice != null && (
           <Stat label="Index" value={spec ? formatPrice(daily.indexPrice, spec.scale.px) : '—'} />
         )}
+        {awaitsPerpStats && (
+          <>
+            <Stat label="Funding 1h" value="—" className="invisible lg:hidden" />
+            <Stat label="Index" value="—" className="invisible lg:hidden" />
+          </>
+        )}
       </dl>
       <div className="shrink-0">
         <TopicStatus
@@ -101,9 +108,19 @@ function Ticker({ venue, base }: { venue: VenueId; base: Base }) {
   )
 }
 
-function Stat({ label, value, tone = '' }: { label: string; value: string; tone?: string }) {
+function Stat({
+  label,
+  value,
+  tone = '',
+  className = '',
+}: {
+  label: string
+  value: string
+  tone?: string
+  className?: string
+}) {
   return (
-    <div className="flex flex-col leading-tight">
+    <div className={`flex flex-col leading-tight ${className}`}>
       <dt className="text-xs text-level3">{label}</dt>
       <dd className={`num text-sm font-medium ${tone || 'text-level1'}`}>{value}</dd>
     </div>
