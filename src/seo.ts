@@ -70,15 +70,36 @@ function pageHead({ title, description, path, network, site, picture = false }: 
   return { meta, links }
 }
 
+/** The router writes this into the page as it is, so a `<` in a value could close the script tag. */
+const structuredData = (data: object) => [
+  { type: 'application/ld+json', children: JSON.stringify(data).replaceAll('<', String.raw`\u003c`) },
+]
+
+/** The words of a market page's H1, which its structured data repeats. */
+export const marketHeading = (base: Base, venueLabel: string): string => `${base} order book on ${venueLabel}`
+
+const breadcrumb = (site: string, path: string, name: string) => ({
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Tape', item: new URL('/', site).href },
+    { '@type': 'ListItem', position: 2, name, item: new URL(path, site).href },
+  ],
+})
+
+/** Only the market pages in the sitemap have structured data. It needs the site's full address. */
 export function marketHead({ venue, venueLabel, base, network, site, listed }: MarketPage) {
-  return pageHead({
+  const path = marketPath(venue, base)
+  const { meta, links } = pageHead({
     title: titled(`${base} on ${venueLabel} · ${listed ? 'Live order book' : 'Not shown'}`, network),
     description: `Live ${base} ${venue === 'binance' ? 'spot' : 'perp'} order book on ${venueLabel}, with trades, depth and candles. Compare the best bid and ask across venues.`,
-    path: marketPath(venue, base),
+    path,
     network,
     site,
     picture: true,
   })
+  if (!site || !listed || !SITEMAP.some((entry) => entry.path === path)) return { meta, links }
+  return { meta, links, scripts: structuredData(breadcrumb(site, path, marketHeading(base, venueLabel))) }
 }
 
 export function termsHead(network: Network, site: string | undefined) {
@@ -92,7 +113,7 @@ export function termsHead(network: Network, site: string | undefined) {
   })
 }
 
-/** The home page is the one page with structured data, which needs the site's full address. */
+/** The home page's structured data needs the site's full address. */
 export function homeHead(network: Network, site: string | undefined, tradesOn: string) {
   const { meta, links } = pageHead({
     title: titled('Live BTC order book: compare prices on 4 exchanges', network),
@@ -109,11 +130,7 @@ export function homeHead(network: Network, site: string | undefined, tradesOn: s
     name: 'Tape',
     url: new URL('/', site).href,
   }
-  return {
-    meta,
-    links,
-    scripts: [{ type: 'application/ld+json', children: JSON.stringify(webSite) }],
-  }
+  return { meta, links, scripts: structuredData(webSite) }
 }
 
 export function historyHead(network: Network) {

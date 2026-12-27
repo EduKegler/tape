@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { INTERVALS, isBase, isVenueId, marketKey } from '@tape/core/ids'
 import type { Base, VenueId } from '@tape/core/ids'
 import { NETWORK, SITE_URL, VENUES } from '#/site'
-import { marketHead, notFoundHead } from '#/seo'
+import { marketHead, marketHeading, notFoundHead } from '#/seo'
 import { useAccountRef } from '#/trade/hooks'
 import { About } from '#/ui/About'
 import { CandleChart } from '#/ui/CandleChart'
@@ -73,9 +73,7 @@ function Market() {
         <Unlisted venue={venue} base={base} />
       ) : (
         <main className="grid flex-1 grid-cols-[minmax(0,1fr)] gap-2.5 p-2.5 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_18.25rem_16.5rem_22rem] lg:grid-rows-[minmax(0,1fr)_13rem_12rem] wide:grid-cols-[minmax(0,1fr)_19.75rem_16.5rem_22rem] wide:grid-rows-[minmax(0,1fr)_13rem_13rem]">
-          <h1 className="sr-only">
-            {base} order book on {VENUES[venue].label}
-          </h1>
+          <h1 className="sr-only">{marketHeading(base, VENUES[venue].label)}</h1>
           <div className="rounded-lg lg:col-start-4 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
             <Ticket venue={venue} base={base} group={group} />
           </div>

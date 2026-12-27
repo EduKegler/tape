@@ -56,12 +56,61 @@ test('a market page of each venue shares the picture of the home page, and the t
     const body = await read(path)
     expect(body, path).toContain(`<meta property="og:image" content="${SITE}/share.jpg"`)
     expect(body, path).toContain('content="summary_large_image"')
-    expect(body, path).not.toContain('ld+json')
   }
   const terms = await read('/terms')
   expect(terms).toContain('content="summary"')
   expect(terms).not.toContain('og:image')
   expect(terms).not.toContain('ld+json')
+})
+
+test('each market page in the sitemap has a breadcrumb with the words of its H1, and other pages have none', async ({
+  request,
+  baseURL,
+}) => {
+  const read = async (path: string) => {
+    const answer = await request.get(path)
+    const body = await answer.text()
+    return {
+      nonce: /'nonce-([^']+)'/.exec(answer.headers()['content-security-policy'] ?? '')?.[1],
+      heading: /<h1[^>]*>([^<]*)<\/h1>/.exec(body)?.[1],
+      scripts: Array.from(body.matchAll(/<script([^>]*ld\+json[^>]*)>(.*?)<\/script>/g), ([, tag, text]) => ({
+        tag,
+        text,
+      })),
+    }
+  }
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  const markets = Array.from(sitemap.matchAll(/<loc>(.*?)<\/loc>/g), ([, address = '']) =>
+    address.replace(baseURL!, ''),
+  ).filter((path) => path !== '/')
+  expect(markets).toHaveLength(12)
+  for (const path of markets) {
+    const { nonce, heading, scripts } = await read(path)
+    expect(heading, path).toMatch(/^(BTC|ETH|SOL) order book on \w+$/)
+    expect(scripts, path).toHaveLength(1)
+    expect(scripts[0]?.tag, path).toContain(`nonce="${nonce}"`)
+    expect(JSON.parse(scripts[0]?.text ?? ''), path).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Tape', item: `${SITE}/` },
+        { '@type': 'ListItem', position: 2, name: heading, item: `${SITE}${path}` },
+      ],
+    })
+  }
+  for (const path of ['/hyperliquid/DOGE', '/hyperliquid/NAOEXISTE', '/history', '/nothing/here'])
+    expect((await read(path)).scripts, path).toEqual([])
+})
+
+test('changing the market in the header replaces the breadcrumb', async ({ page }) => {
+  await openMarket(page, '/hyperliquid/BTC?interval=1m')
+  const pageNames = async () =>
+    (await page.locator('script[type="application/ld+json"]').allTextContents()).map(
+      (text) => (JSON.parse(text) as { itemListElement: { name: string }[] }).itemListElement[1]?.name,
+    )
+  expect(await pageNames()).toEqual(['BTC order book on Hyperliquid'])
+  await page.getByRole('navigation', { name: 'Market' }).getByRole('link', { name: 'ETH', exact: true }).click()
+  await expect.poll(pageNames).toEqual(['ETH order book on Hyperliquid'])
 })
 
 test('every page links the home-screen icon, and both icons that are not SVG are served', async ({ request }) => {
