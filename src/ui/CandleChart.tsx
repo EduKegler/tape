@@ -302,7 +302,7 @@ export function CandleChart({
         />
       }
       lead={
-        <div className="flex flex-wrap items-center gap-x-5 self-stretch lg:flex-nowrap">
+        <div className="contents flex-wrap items-center gap-x-5 self-stretch sm:flex lg:flex-nowrap">
           <Segmented
             tabs="roomy"
             label="Interval"
@@ -310,13 +310,15 @@ export function CandleChart({
             onChange={onInterval}
             options={INTERVALS.map((option) => ({ value: option, label: option }))}
           />
-          {history.data && legend && decimals !== undefined && (
-            <Ohlc
-              bar={legend}
-              decimals={decimals}
-              name={onLatest ? 'Latest candle' : `Candle ${formatChartTime(legend.time)}`}
-            />
-          )}
+          <div className="order-last min-h-lh basis-full text-sm sm:contents">
+            {history.data && legend && decimals !== undefined && (
+              <Ohlc
+                bar={legend}
+                decimals={decimals}
+                name={onLatest ? 'Latest candle' : `Candle ${formatChartTime(legend.time)}`}
+              />
+            )}
+          </div>
         </div>
       }
       className="@container"
@@ -369,7 +371,7 @@ function Ohlc({ bar, decimals, name }: { bar: Bar; decimals: number; name: strin
             ['V', 'Volume', formatCompact(bar.volume)],
           ] as const
         ).map(([mark, title, value]) => (
-          <div key={mark} className="flex gap-1">
+          <div key={mark} className="flex gap-1 last:max-sm:min-w-16">
             <dt className="text-level3">
               <abbr title={title} className="no-underline">
                 {mark}

@@ -135,7 +135,7 @@ export function Ticket({ venue, base, group }: { venue: VenueId; base: Base; gro
           note={note}
         />
       ) : (
-        <div className="flex flex-col gap-2 p-3">
+        <div className="flex flex-col gap-2 p-3 max-lg:min-h-125">
           {note}
           <p className="text-level3">{specs.isError ? 'Market rules unavailable.' : 'Loading market rules…'}</p>
         </div>
