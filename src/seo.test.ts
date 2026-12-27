@@ -30,7 +30,29 @@ describe('marketHead', () => {
         { name: 'twitter:card', content: 'summary_large_image' },
       ],
       links: [{ rel: 'canonical', href: 'https://tape.example/hyperliquid/BTC' }],
+      scripts: [
+        {
+          type: 'application/ld+json',
+          children:
+            '{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Tape","item":"https://tape.example/"},{"@type":"ListItem","position":2,"name":"BTC order book on Hyperliquid","item":"https://tape.example/hyperliquid/BTC"}]}',
+        },
+      ],
     })
+  })
+
+  it('gives structured data only to a market in the sitemap that the venue lists, on a build that names its site', () => {
+    const page = { ...btc, network: 'mainnet', site: 'https://tape.example' } as const
+    expect(marketHead(page)).toHaveProperty('scripts')
+    expect(marketHead({ ...page, base: toBase('DOGE') })).not.toHaveProperty('scripts')
+    expect(marketHead({ ...page, listed: false })).not.toHaveProperty('scripts')
+    expect(marketHead({ ...page, site: undefined })).not.toHaveProperty('scripts')
+  })
+
+  it('writes a "<" in its structured data so that it cannot close the script tag', () => {
+    const head = marketHead({ ...btc, venueLabel: '</script>', network: 'mainnet', site: 'https://tape.example' })
+    const text = head.scripts?.[0]?.children ?? ''
+    expect(text).not.toContain('<')
+    expect(JSON.parse(text)).toHaveProperty('itemListElement.1.name', 'BTC order book on </script>')
   })
 
   it('leaves out the canonical, og:url and the picture when the build names no site', () => {
