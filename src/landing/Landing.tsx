@@ -136,7 +136,7 @@ function Page() {
           <nav className={styles.links} aria-label="More">
             <a href={SOURCE}>Source code</a>
             <Link to="/terms">Terms and fees</Link>
-            <a href="https://kegler.dev">kegler.dev</a>
+            <a href="https://eduardo.kegler.dev">eduardo.kegler.dev</a>
           </nav>
         </div>
       </footer>
